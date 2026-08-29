@@ -175,3 +175,174 @@ form.dropzone input[type="file"] {
 .dropzone .dz-preview .dz-details .dz-filename:hover span {
   color: #323a45;
 }
+@layer components {
+  :root {
+    --brand-red: #E02525;
+    --brand-red-dark: #a91b1b;
+    --brand-yellow: #FEC61E;
+    --brand-white: #FFFFFE;
+    --brand-ink: #201515;
+    --brand-muted: #746b6b;
+    --brand-soft: #fff8e8;
+  }
+
+  body {
+    background:
+      radial-gradient(circle at top left, rgb(254 198 30 / 18%), transparent 34rem),
+      linear-gradient(135deg, #FFFFFE 0%, #fff8f1 42%, #f7f4ee 100%);
+    color: var(--brand-ink);
+  }
+
+  #wrapper {
+    background: transparent;
+  }
+
+  #header {
+    background: rgb(255 255 254 / 92%);
+    border-bottom: 1px solid rgb(224 37 37 / 12%);
+    box-shadow: 0 14px 34px rgb(32 21 21 / 8%);
+    backdrop-filter: blur(16px);
+  }
+
+  #header li > a.active,
+  .navbar-nav > li > a:hover,
+  .navbar-nav > li > a:focus,
+  .navbar-nav .open > a,
+  .navbar-nav .open > a:hover,
+  .navbar-nav .open > a:focus {
+    background: rgb(254 198 30 / 18%);
+    color: var(--brand-red);
+  }
+
+  .navbar-nav > li > a {
+    color: var(--brand-muted);
+    font-weight: 600;
+  }
+
+  .navbar-nav > li a > .icon-total-indicator,
+  .badge.bg-warning,
+  .label-warning,
+  .bg-warning {
+    background: var(--brand-yellow) !important;
+    color: #3d2500 !important;
+  }
+
+  .sidebar {
+    background: linear-gradient(180deg, var(--brand-red) 0%, #b81f1f 52%, #7d1515 100%);
+    border-right: 0;
+    box-shadow: 18px 0 45px rgb(126 21 21 / 24%);
+  }
+
+  .sidebar ul.nav li a,
+  .sidebar ul.nav li .nav-second-level li a,
+  #setup-menu > li:first-child {
+    color: rgb(255 255 254 / 86%);
+  }
+
+  .sidebar ul.nav li a i.menu-icon {
+    color: rgb(254 198 30 / 78%);
+  }
+
+  .sidebar > ul.nav > li:hover a:first-child,
+  .sidebar > ul.nav > li.active a:first-child {
+    background: rgb(255 255 254 / 14%);
+    border-color: rgb(255 255 254 / 22%);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 rgb(255 255 254 / 18%), 0 16px 28px rgb(75 12 12 / 20%);
+  }
+
+  .sidebar ul.nav li.active > a,
+  .sidebar ul.nav > li > a:hover,
+  .sidebar ul.nav > li > a:focus,
+  .sidebar ul.nav li.active > a .menu-icon,
+  .sidebar ul.nav > li > a:hover .menu-icon,
+  .sidebar ul.nav > li > a:focus .menu-icon,
+  .sidebar ul.nav li .nav-second-level li.active a {
+    color: var(--brand-white);
+  }
+
+  .panel,
+  .panel_s,
+  .dropdown-menu,
+  .modal-content {
+    border: 1px solid rgb(224 37 37 / 10%);
+    border-radius: 18px;
+    box-shadow: 0 18px 50px rgb(32 21 21 / 10%);
+  }
+
+  .panel-heading,
+  .panel-footer {
+    background: linear-gradient(135deg, #FFFFFE 0%, var(--brand-soft) 100%);
+    border-color: rgb(224 37 37 / 10%);
+  }
+
+  .btn-primary,
+  .btn-info {
+    background: linear-gradient(135deg, var(--brand-red), #b91c1c) !important;
+    border-color: var(--brand-red) !important;
+    color: var(--brand-white) !important;
+    box-shadow: 0 10px 22px rgb(224 37 37 / 25%);
+  }
+
+  .btn-primary:hover,
+  .btn-info:hover,
+  .btn-primary:focus,
+  .btn-info:focus {
+    background: linear-gradient(135deg, #f13a3a, var(--brand-red)) !important;
+    border-color: #f13a3a !important;
+  }
+
+  .btn-default,
+  .btn-secondary {
+    background: var(--brand-white) !important;
+    border-color: rgb(224 37 37 / 18%) !important;
+    color: var(--brand-ink) !important;
+  }
+
+  .btn-default:hover,
+  .btn-secondary:hover {
+    background: rgb(254 198 30 / 15%) !important;
+    border-color: rgb(224 37 37 / 28%) !important;
+    color: var(--brand-red) !important;
+  }
+
+  textarea.form-control,
+  select.form-control,
+  input.form-control,
+  input[type="text"],
+  input[type="password"],
+  input[type="email"],
+  input[type="number"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"] {
+    background: var(--brand-white);
+    border-color: rgb(224 37 37 / 16%);
+    border-radius: 12px;
+  }
+
+  textarea.form-control:focus,
+  select.form-control:focus,
+  input.form-control:focus,
+  input[type="text"]:focus,
+  input[type="password"]:focus,
+  input[type="email"]:focus,
+  input[type="number"]:focus,
+  input[type="search"]:focus,
+  input[type="tel"]:focus,
+  input[type="url"]:focus {
+    border-color: var(--brand-red);
+    box-shadow: 0 0 0 3px rgb(254 198 30 / 28%);
+  }
+
+  .table > thead > tr > th {
+    background: #fff8e8;
+    color: #5c1b1b;
+    font-weight: 700;
+  }
+
+  .table-hover > tbody > tr:hover,
+  .table-striped > tbody > tr:nth-of-type(odd) {
+    background-color: rgb(254 198 30 / 8%);
+  }
+}

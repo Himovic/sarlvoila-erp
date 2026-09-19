@@ -2435,127 +2435,63 @@ class Purchase_model extends App_Model
      *
      * @return     string  The pur request pdf html.
      */
-    public function get_pur_request_pdf_html($pur_request_id){
+    public function get_pur_request_pdf_html($pur_request_id)
+    {
+        require_once module_dir_path(PURCHASE_MODULE_NAME, 'libraries/Pdf_document_design.php');
         $this->load->model('departments_model');
 
         $pur_request = $this->get_purchase_request($pur_request_id);
         $pur_request_detail = $this->get_pur_request_detail($pur_request_id);
-        $company_name = get_option('invoice_company_name'); 
-        $dpm_name = $this->departments_model->get($pur_request->department)->name;
-        $address = get_option('invoice_company_address'); 
-        $day = date('d',strtotime($pur_request->request_date));
-        $month = date('m',strtotime($pur_request->request_date));
-        $year = date('Y',strtotime($pur_request->request_date));
-        $list_approve_status = $this->get_list_approval_details($pur_request_id,'pur_request');
+        $company_name = get_option('invoice_company_name');
+        $address = get_option('invoice_company_address');
+        $department = $this->departments_model->get($pur_request->department);
+        $dpm_name = $department ? $department->name : '';
+        $date = _l('days') . ' ' . date('d', strtotime($pur_request->request_date)) . ' '
+            . _l('month') . ' ' . date('m', strtotime($pur_request->request_date)) . ' '
+            . _l('year') . ' ' . date('Y', strtotime($pur_request->request_date));
+        $list_approve_status = $this->get_list_approval_details($pur_request_id, 'pur_request');
 
-    $html = '<table class="table">
-        <tbody>
-          <tr>
-            <td class="font_td_cpn">'. _l('company_name').': '. $company_name.'</td>
-            <td class="width_20"></td>
-            
-          </tr>
-          <tr>
-            <td class="font_500">'. _l('address').': '. $address.'</td>
-            <td></td>
-            
-          </tr>
-        </tbody>
-      </table>
-      <table class="table">
-        <tbody>
-          <tr>
-            
-            <td class="td_ali_font"><h2 class="h2_style">'.mb_strtoupper(_l('purchase_request')).'</h2></td>
-           
-          </tr>
-          <tr>
-            
-            <td class="align_cen">'. _l('days').' '.$day.' '._l('month').' '.$month.' '._l('year') .' '.$year.'</td>
-            
-          </tr>
-          
-        </tbody>
-      </table>
-      <table class="table">
-        <tbody>
-          <tr>
-            <td class="td_width_25"><h4>'. _l('requester').':</h4></td>
-            <td class="td_width_75">'. get_staff_full_name($pur_request->requester).'</td>
-          </tr>
-          <tr>
-            <td class="font_500"><h4>'. _l('department').':</h4></td>
-            <td>'. $dpm_name.'</td>
-          </tr>
-          
-        </tbody>
-      </table>
-      <br><br>
-      ';
-
-      $html .=  '<table class="table table-hover table-bordered border_table">
-        <tbody>
-          <tr class="border_tr">
-            <td class="border_td">'._l('items').'</td>
-            <td class="border_td">'._l('unit').'</td>
-            <td class="border_td">'._l('unit_price').'</td>
-            <td class="border_td">'._l('quantity').'</td>
-            <td class="border_td">'._l('into_money').'</td>
-            <td class="border_td">'._l('inventory_quantity').'</td>
-          </tr>';
-      foreach($pur_request_detail as $row){
-        $items = $this->get_items_by_id($row['item_code']);
-        $units = $this->get_units_by_id($row['unit_id']);
-        $html .= '<tr class="border_tr">
-            <td class="border_td_left">'.$items->commodity_code.' - '.$items->description.'</td>
-            <td class="border_td_left">'.$units->unit_name.'</td>
-            <td class="border_td_right">'.app_format_money($row['unit_price'],'').'</td>
-            <td class="border_td_right">'.$row['quantity'].'</td>
-            <td class="border_td_right">'.app_format_money($row['into_money'],'').'</td>
-            <td class="border_td_right">'.$row['inventory_quantity'].'</td>
-          </tr>';
-      }  
-      $html .=  '</tbody>
-      </table>';
-
-      $html .= '<br>
-      <br>
-      <br>
-      <br>
-      <table class="table">
-        <tbody>
-          <tr>';
-     if(count($list_approve_status) > 0){
-      
-        foreach ($list_approve_status as $value) {
-     $html .= '<td class="td_appr">';
-        if($value['action'] == 'sign'){
-            $html .= '<h3>'.mb_strtoupper(get_staff_full_name($value['staffid'])).'</h3>';
-            if($value['approve'] == 2){ 
-                $html .= '<img src="'.site_url('modules/purchase/uploads/pur_request/signature/'.$pur_request->id.'/signature_'.$value['id'].'.png').'" class="img_style">';
-            }
-                
-        }else{ 
-        $html .= '<h3>'.mb_strtoupper(get_staff_full_name($value['staffid'])).'</h3>';
-              if($value['approve'] == 2){ 
-        $html .= '<img src="'.site_url('modules/purchase/uploads/approval/approved.png').'" class="img_style">';
-             }elseif($value['approve'] == 3){
-        $html .= '<img src="'.site_url('modules/purchase/uploads/approval/rejected.png').'" class="img_style">';
-             }
-              
-                }
-       $html .= '</td>';
+        $rows = [];
+        foreach ($pur_request_detail as $row) {
+            $item = $this->get_items_by_id($row['item_code']);
+            $unit = $this->get_units_by_id($row['unit_id']);
+            $rows[] = [
+                $item->commodity_code . ' - ' . $item->description,
+                $unit->unit_name,
+                app_format_money($row['unit_price'], ''),
+                $row['quantity'],
+                app_format_money($row['into_money'], ''),
+                $row['inventory_quantity'],
+            ];
         }
-       
-    
-    
-     } 
-            $html .= '<td class="td_ali_font"><h3>'.mb_strtoupper('Requestor').'</h3></td>
-            <td class="td_ali_font"><h3>'.mb_strtoupper('Treasurer').'</h3></td></tr>
-        </tbody>
-      </table>';
-      $html .= '<link href="' . module_dir_url(PURCHASE_MODULE_NAME, 'assets/css/pur_order_pdf.css') . '"  rel="stylesheet" type="text/css" />';
-      return $html;
+
+        $html = Pdf_document_design::styles() . '<div class="bakos-pdf">';
+        $html .= Pdf_document_design::header($company_name, $address);
+        $html .= Pdf_document_design::documentTitle(mb_strtoupper(_l('purchase_request')), $date);
+        $html .= Pdf_document_design::informationSection([
+            [_l('requester'), get_staff_full_name($pur_request->requester)],
+            [_l('department'), $dpm_name],
+        ], _l('information'));
+        $html .= Pdf_document_design::dataTable([
+            _l('items'), _l('unit'), _l('unit_price'), _l('quantity'), _l('into_money'), _l('inventory_quantity'),
+        ], $rows, [2, 3, 4, 5]);
+
+        $signatures = [];
+        foreach ($list_approve_status as $value) {
+            $image = '';
+            if ($value['approve'] == 2 && $value['action'] == 'sign') {
+                $image = '<img src="' . site_url('modules/purchase/uploads/pur_request/signature/' . $pur_request->id . '/signature_' . $value['id'] . '.png') . '" class="bakos-approval-image">';
+            } elseif ($value['approve'] == 2) {
+                $image = '<img src="' . site_url('modules/purchase/uploads/approval/approved.png') . '" class="bakos-approval-image">';
+            } elseif ($value['approve'] == 3) {
+                $image = '<img src="' . site_url('modules/purchase/uploads/approval/rejected.png') . '" class="bakos-approval-image">';
+            }
+            $signatures[] = ['title' => mb_strtoupper(get_staff_full_name($value['staffid'])), 'content' => $image];
+        }
+        $signatures[] = ['title' => mb_strtoupper('Requestor')];
+        $signatures[] = ['title' => mb_strtoupper('Treasurer')];
+        $html .= Pdf_document_design::signatureSection($signatures);
+        return $html . Pdf_document_design::footer($company_name, $address) . '</div>';
     }
 
     /**
@@ -2911,153 +2847,57 @@ class Purchase_model extends App_Model
      *
      * @return     string  The pur request pdf html.
      */
-    public function get_purorder_pdf_html($pur_order_id){
-        
-
+    public function get_purorder_pdf_html($pur_order_id)
+    {
+        require_once module_dir_path(PURCHASE_MODULE_NAME, 'libraries/Pdf_document_design.php');
         $pur_order = $this->get_pur_order($pur_order_id);
         $pur_order_detail = $this->get_pur_order_detail($pur_order_id);
-        $company_name = get_option('invoice_company_name'); 
-        
-        $address = get_option('invoice_company_address'); 
-        $day = date('d',strtotime($pur_order->order_date));
-        $month = date('m',strtotime($pur_order->order_date));
-        $year = date('Y',strtotime($pur_order->order_date));
-        
-    $html = '<table class="table">
-        <tbody>
-          <tr>
-            <td class="font_td_cpn">'. _l('company_name').': '. $company_name.'</td>
-            <td class="width_20"></td>
-            
-          </tr>
-          <tr>
-            <td class="font_500">'. _l('address').': '. $address.'</td>
-            <td></td>
-            
-          </tr>
-        </tbody>
-      </table>
-      <table class="table">
-        <tbody>
-          <tr>
-            
-            <td class="td_ali_font"><h2 class="h2_style">'.mb_strtoupper(_l('purchase_order')).'</h2></td>
-           
-          </tr>
-          <tr>
-            
-            <td class="align_cen">'. _l('days').' '.$day.' '._l('month').' '.$month.' '._l('year') .' '.$year.'</td>
-            
-          </tr>
-          
-        </tbody>
-      </table>
-      <table class="table">
-        <tbody>
-          <tr>
-            <td class="td_width_25"><h4>'. _l('add_from').':</h4></td>
-            <td class="td_width_75">'. get_staff_full_name($pur_order->addedfrom).'</td>
-          </tr>
-          <tr>
-            <td class="td_width_25"><h4>'. _l('vendor').':</h4></td>
-            <td class="td_width_75">'. get_vendor_company_name($pur_order->vendor).'</td>
-          </tr>
-          
-        </tbody>
-      </table>
+        $company_name = get_option('invoice_company_name');
+        $address = get_option('invoice_company_address');
+        $date = _l('days') . ' ' . date('d', strtotime($pur_order->order_date)) . ' '
+            . _l('month') . ' ' . date('m', strtotime($pur_order->order_date)) . ' '
+            . _l('year') . ' ' . date('Y', strtotime($pur_order->order_date));
 
-      <h3>
-       '. html_entity_decode($pur_order->pur_order_number.' - '.$pur_order->pur_order_name).'
-       </h3>
-      <br><br>
-      ';
+        $rows = [];
+        $total = 0;
+        foreach ($pur_order_detail as $row) {
+            $item = $this->get_items_by_id($row['item_code']);
+            $rows[] = [
+                $item->commodity_code . ' - ' . $item->description,
+                app_format_money($row['unit_price'], ''),
+                $row['quantity'],
+                app_format_money($row['total'] - $row['into_money'], ''),
+                app_format_money($row['discount_money'], ''),
+                app_format_money($row['total_money'], ''),
+            ];
+            $total += $row['total_money'];
+        }
 
-      $html .=  '<table class="table purorder-item">
-        <thead>
-          <tr>
-            <th class="thead-dark">'._l('items').'</th>
-            <th class="thead-dark" align="right">'._l('unit_price').'</th>
-            <th class="thead-dark" align="right">'._l('quantity').'</th>
-         
-            <th class="thead-dark" align="right">'._l('tax').'</th>
- 
-            <th class="thead-dark" align="right">'._l('discount').'</th>
-            <th class="thead-dark" align="right">'._l('total').'</th>
-          </tr>
-          </thead>
-          <tbody>';
-        $t_mn = 0;
-      foreach($pur_order_detail as $row){
-        $items = $this->get_items_by_id($row['item_code']);
-        $units = $this->get_units_by_id($row['unit_id']);
-        $html .= '<tr nobr="true" class="sortable">
-            <td >'.$items->commodity_code.' - '.$items->description.'</td>
-            <td align="right">'.app_format_money($row['unit_price'],'').'</td>
-            <td align="right">'.$row['quantity'].'</td>
-         
-            <td align="right">'.app_format_money($row['total'] - $row['into_money'],'').'</td>
-       
-            <td align="right">'.app_format_money($row['discount_money'],'').'</td>
-            <td align="right">'.app_format_money($row['total_money'],'').'</td>
-          </tr>';
+        $html = Pdf_document_design::styles() . '<div class="bakos-pdf">';
+        $html .= Pdf_document_design::header($company_name, $address);
+        $html .= Pdf_document_design::documentTitle(mb_strtoupper(_l('purchase_order')), $date);
+        $html .= Pdf_document_design::informationSection([
+            [_l('add_from'), get_staff_full_name($pur_order->addedfrom)],
+            [_l('vendor'), get_vendor_company_name($pur_order->vendor)],
+            [_l('pur_order_number'), html_entity_decode($pur_order->pur_order_number . ' - ' . $pur_order->pur_order_name)],
+        ], _l('information'));
+        $html .= Pdf_document_design::dataTable([
+            _l('items'), _l('unit_price'), _l('quantity'), _l('tax'), _l('discount'), _l('total'),
+        ], $rows, [1, 2, 3, 4, 5]);
 
-        $t_mn += $row['total_money'];
-      }  
-      $html .=  '</tbody>
-      </table><br><br>';
-
-      $html .= '<table class="table text-right"><tbody>';
-      if($pur_order->discount_total > 0){
-        $html .= '<tr id="subtotal">
-                    <td width="33%"></td>
-                     <td>'._l('subtotal').' </td>
-                     <td class="subtotal">
-                        '.app_format_money($t_mn,'').'
-                     </td>
-                  </tr>
-                  <tr id="subtotal">
-                  <td width="33%"></td>
-                     <td>'._l('discount(%)').'(%)'.'</td>
-                     <td class="subtotal">
-                        '.app_format_money($pur_order->discount_percent,'').' %'.'
-                     </td>
-                  </tr>
-                  <tr id="subtotal">
-                  <td width="33%"></td>
-                     <td>'._l('discount(money)').'</td>
-                     <td class="subtotal">
-                        '.app_format_money($pur_order->discount_total, '').'
-                     </td>
-                  </tr>';
-      }
-      $html .= '<tr id="subtotal">
-                 <td width="33%"></td>
-                 <td>'. _l('total').'</td>
-                 <td class="subtotal">
-                    '. app_format_money($pur_order->total, '').'
-                 </td>
-              </tr>';
-
-      $html .= ' </tbody></table>';
-
-      $html .= '<div class="col-md-12 mtop15">
-                        <p class="bold">'. _l('terms_and_conditions').': '. html_entity_decode($pur_order->terms).'</p>
-                       
-                     </div>';
-      $html .= '<br>
-      <br>
-      <br>
-      <br>
-      <table class="table">
-        <tbody>
-          <tr>';
-     
-            $html .= '<td class="td_width_55"></td><td class="td_ali_font"><h3>'.mb_strtoupper(_l('orderer')).'</h3></td>
-            </tr>
-        </tbody>
-      </table>';
-      $html .= '<link href="' . module_dir_url(PURCHASE_MODULE_NAME, 'assets/css/pur_order_pdf.css') . '"  rel="stylesheet" type="text/css" />';
-      return $html;
+        $html .= '<table class="bakos-total" cellpadding="0">';
+        if ($pur_order->discount_total > 0) {
+            $html .= '<tr><td class="bakos-total-label">' . _l('subtotal') . '</td><td class="bakos-total-value">' . app_format_money($total, '') . '</td></tr>';
+            $html .= '<tr><td class="bakos-total-label">' . _l('discount(%)') . '(%)</td><td class="bakos-total-value">' . app_format_money($pur_order->discount_percent, '') . ' %</td></tr>';
+            $html .= '<tr><td class="bakos-total-label">' . _l('discount(money)') . '</td><td class="bakos-total-value">' . app_format_money($pur_order->discount_total, '') . '</td></tr>';
+        }
+        $html .= '<tr class="bakos-total-final"><td class="bakos-total-label">' . _l('total') . '</td><td class="bakos-total-value">' . app_format_money($pur_order->total, '') . '</td></tr></table>';
+        $html .= '<div class="bakos-note"><b>' . _l('terms_and_conditions') . ':</b> ' . html_entity_decode($pur_order->terms) . '</div>';
+        $html .= Pdf_document_design::signatureSection([
+            ['title' => '', 'width' => '50%'],
+            ['title' => mb_strtoupper(_l('orderer')), 'width' => '50%'],
+        ]);
+        return $html . Pdf_document_design::footer($company_name, $address) . '</div>';
     }
 
     /**

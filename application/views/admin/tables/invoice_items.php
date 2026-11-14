@@ -34,6 +34,11 @@ $additionalSelect = [
     't2.id as tax_id_2',
     'group_id',
 ];
+// SARL VOILA : prix de vente BL
+$voila_prices = function_exists('voila_can_view_item_price');
+if ($voila_prices && $this->ci->db->field_exists('rate_bl', db_prefix() . 'items')) {
+    $additionalSelect[] = db_prefix() . 'items.rate_bl as rate_bl';
+}
 
 $custom_fields = get_custom_fields('items');
 
@@ -81,7 +86,16 @@ foreach ($rResult as $aRow) {
 
     $row[] = e($aRow['long_description']);
 
-    $row[] = '<span class="tw-font-medium">' . e(app_format_money($aRow['rate'], get_base_currency())) . '</span>';
+    if ($voila_prices && !voila_can_view_item_price(['group_id' => $aRow['group_id']])) {
+        // Produit fini : prix visibles uniquement par le rôle Commercial
+        $row[] = voila_hidden_price_html();
+    } else {
+        $rateOutput = '<span class="tw-font-medium">' . e(app_format_money($aRow['rate'], get_base_currency())) . '</span>';
+        if ($voila_prices && array_key_exists('rate_bl', $aRow) && $aRow['rate_bl'] !== null) {
+            $rateOutput .= '<br /><small class="text-muted">' . _l('voila_bl_short') . ' : ' . e(app_format_money($aRow['rate_bl'], get_base_currency())) . '</small>';
+        }
+        $row[] = $rateOutput;
+    }
 
     $aRow['taxrate_1'] ??= 0;
     $row[] = '<span data-toggle="tooltip" title="' . e($aRow['taxname_1']) . '" data-taxid="' . $aRow['tax_id_1'] . '">' . e(app_format_number($aRow['taxrate_1'])) . '%</span>';

@@ -420,6 +420,10 @@ function is_last_invoice($id)
 {
     $CI = &get_instance();
     $CI->db->select('id')->from(db_prefix() . 'invoices')->order_by('id', 'desc')->limit(1);
+    // SARL VOILA : dernière facture du même type de document (facture / facture BL)
+    if (function_exists('voila_doc_type_supported') && voila_doc_type_supported()) {
+        $CI->db->where('document_type', voila_get_invoice_document_type($id));
+    }
     $query           = $CI->db->get();
     $last_invoice_id = $query->row()->id;
     if ($last_invoice_id == $id) {

@@ -1202,6 +1202,9 @@ class Warehouse_model extends App_Model {
 			unset($data['hot_purchase']);
 		}
 		$data['goods_receipt_code'] = $this->create_goods_code();
+
+		$commodity_group_id = isset($data['commodity_group_id']) ? (int) $data['commodity_group_id'] : 0;
+		$data['commodity_group_id'] = $commodity_group_id > 0 ? $commodity_group_id : null;
 		
 		if(!$this->check_format_date($data['date_c'])){
 			$data['date_c'] = to_sql_date($data['date_c']);
@@ -1300,8 +1303,8 @@ class Warehouse_model extends App_Model {
 
 			$this->add_activity_log($data_log);
 
-			/*update next number setting*/
-			$this->update_inventory_setting(['next_inventory_received_mumber' =>  get_warehouse_option('next_inventory_received_mumber')+1]);
+			/*numéro définitif (par groupe de produits) + incrémentation du compteur*/
+			wh_assign_document_number('receipt', $insert_id, $commodity_group_id);
 
 				//send request approval
 			if($save_and_send_request == 'true'){
@@ -2431,8 +2434,18 @@ class Warehouse_model extends App_Model {
 			break;
 			case '2':
 			$data_update['approval'] = $status;
+			if ($status == 1) {
+				// Validation définitive (SARL VOILA)
+				$data_update['wf_validated_by'] = is_staff_logged_in() ? get_staff_user_id() : null;
+				$data_update['wf_validated_at'] = date('Y-m-d H:i:s');
+			}
 			$this->db->where('id', $rel_id);
 			$this->db->update(db_prefix() . 'goods_delivery', $data_update);
+
+			if ($status != 1) {
+				// refus : aucune sortie de stock
+				return true;
+			}
 
 			//update status invoice or pur order for this inventory delivery
 			$goods_delivery = $this->get_goods_delivery($rel_id);
@@ -2498,7 +2511,12 @@ class Warehouse_model extends App_Model {
 				//update Without checking warehouse				
 				if($this->check_item_without_checking_warehouse($goods_delivery_detail_value['commodity_code']) == true){
 
-					$this->add_inventory_manage($goods_delivery_detail_value, 2);
+					if (trim((string) $goods_delivery_detail_value['warehouse_id']) === '' || $goods_delivery_detail_value['warehouse_id'] == '0') {
+						// BL généré depuis une facture : pas d'entrepôt choisi => sortie FIFO sur tous les entrepôts
+						$this->add_inventory_from_invoices($goods_delivery_detail_value);
+					} else {
+						$this->add_inventory_manage($goods_delivery_detail_value, 2);
+					}
 				}
 
 			}
@@ -3184,10 +3202,20 @@ class Warehouse_model extends App_Model {
 			$data['approval'] = 1;
 		}
 
+		// Workflow SARL VOILA : le BL reste en brouillon jusqu'à confirmation puis validation
+		if (wh_delivery_workflow_enabled()) {
+			$data['approval'] = 0;
+		}
+		$data['wf_confirmed'] = 0;
+
+		$commodity_group_id = isset($data['commodity_group_id']) ? (int) $data['commodity_group_id'] : 0;
+		$data['commodity_group_id'] = $commodity_group_id > 0 ? $commodity_group_id : null;
+
 		if(isset($data['edit_approval'])){
 			unset($data['edit_approval']);
 		}
 
+		$save_and_send_request = 'false';
 		if(isset($data['save_and_send_request'])){
 			$save_and_send_request = $data['save_and_send_request'];
 			unset($data['save_and_send_request']);
@@ -3279,11 +3307,11 @@ class Warehouse_model extends App_Model {
 
 			$this->add_activity_log($data_log);
 
-			/*update next number setting*/
-			$this->update_inventory_setting(['next_inventory_delivery_mumber' =>  get_warehouse_option('next_inventory_delivery_mumber')+1]);
+			/*numéro définitif (par groupe de produits) + incrémentation du compteur*/
+			wh_assign_document_number('delivery', $insert_id, $commodity_group_id);
 
 				//send request approval
-			if($save_and_send_request == 'true'){
+			if($save_and_send_request == 'true' && !wh_delivery_workflow_enabled()){
 				/*check send request with type =2 , inventory delivery voucher*/
 				$check_r = $this->check_inventory_delivery_voucher(['rel_id' => $insert_id, 'rel_type' => '2']);
 
@@ -3360,6 +3388,175 @@ class Warehouse_model extends App_Model {
 		$data['commodity_value'] = $commodity_value;
 		$data['warehouse_inventory'] = $warehouse_inventory;
 		return $data;
+	}
+
+	/* -----------------------------------------------------------------
+	 * Workflow SARL VOILA : Brouillon -> Confirmé -> Validé
+	 * --------------------------------------------------------------- */
+
+	/**
+	 * Contrôle du stock disponible avant validation d'un bon de livraison
+	 * @return array ['ok' => bool, 'message' => string]
+	 */
+	public function wh_check_delivery_stock($goods_delivery_id)
+	{
+		$errors = [];
+		$details = $this->get_goods_delivery_detail($goods_delivery_id);
+
+		if (count($details) == 0) {
+			return ['ok' => false, 'message' => _l('wh_wf_no_items')];
+		}
+
+		$required = [];
+		foreach ($details as $detail) {
+			if ($this->check_item_without_checking_warehouse($detail['commodity_code']) != true) {
+				continue;
+			}
+			$warehouse_id = trim((string) $detail['warehouse_id']);
+			if ($warehouse_id === '0') {
+				$warehouse_id = '';
+			}
+			$key = $detail['commodity_code'] . '|' . $warehouse_id;
+			if (!isset($required[$key])) {
+				$required[$key] = ['commodity_id' => $detail['commodity_code'], 'warehouse_id' => $warehouse_id, 'qty' => 0];
+			}
+			$required[$key]['qty'] += (float) $detail['quantities'];
+		}
+
+		foreach ($required as $line) {
+			$this->db->select_sum('inventory_number');
+			$this->db->where('commodity_id', $line['commodity_id']);
+			if ($line['warehouse_id'] !== '') {
+				$this->db->where_in('warehouse_id', explode(',', $line['warehouse_id']));
+			}
+			$row = $this->db->get(db_prefix() . 'inventory_manage')->row();
+			$available = $row ? (float) $row->inventory_number : 0;
+
+			if ($available < $line['qty']) {
+				$item = $this->get_commodity($line['commodity_id']);
+				$name = $item ? ($item->commodity_code . ' - ' . $item->description) : $line['commodity_id'];
+				$errors[] = _l('wh_wf_not_enough_stock', [$name, app_format_number($available), app_format_number($line['qty'])]);
+			}
+		}
+
+		return ['ok' => count($errors) == 0, 'message' => implode('<br>', $errors)];
+	}
+
+	/**
+	 * Confirmer un bon de livraison (étape 1)
+	 */
+	public function confirm_goods_delivery($id)
+	{
+		$goods_delivery = $this->get_goods_delivery($id);
+		if (!$goods_delivery) {
+			return ['success' => false, 'message' => _l('wh_wf_not_found')];
+		}
+		if (wh_delivery_wf_status($goods_delivery) != 'draft') {
+			return ['success' => false, 'message' => _l('wh_wf_must_be_draft')];
+		}
+		if (count($this->get_goods_delivery_detail($id)) == 0) {
+			return ['success' => false, 'message' => _l('wh_wf_no_items')];
+		}
+
+		$this->db->where('id', $id);
+		$this->db->update(db_prefix() . 'goods_delivery', [
+			'wf_confirmed'    => 1,
+			'wf_confirmed_by' => get_staff_user_id(),
+			'wf_confirmed_at' => date('Y-m-d H:i:s'),
+		]);
+
+		$this->log_wh_activity($id, 'delivery', _l('wh_wf_log_confirmed'));
+		$this->add_activity_log([
+			'rel_id'  => $id,
+			'rel_type' => 2,
+			'staffid' => get_staff_user_id(),
+			'date'    => date('Y-m-d H:i:s'),
+			'note'    => 'wh_wf_log_confirmed',
+		]);
+
+		// notifier les collaborateurs habilités à valider
+		$validators = wh_get_staff_ids_with_capabilities(WH_VOILA_DELIVERY_FEATURE, ['wh_delivery_validate']);
+		wh_voila_notify_staff($validators, 'wh_wf_notification_confirmed', 'warehouse/manage_delivery/' . $id, [$goods_delivery->goods_delivery_code]);
+
+		return ['success' => true, 'message' => _l('wh_wf_confirmed_successfully')];
+	}
+
+	/**
+	 * Annuler la confirmation (retour en brouillon)
+	 */
+	public function unconfirm_goods_delivery($id)
+	{
+		$goods_delivery = $this->get_goods_delivery($id);
+		if (!$goods_delivery || wh_delivery_wf_status($goods_delivery) != 'confirmed') {
+			return ['success' => false, 'message' => _l('wh_wf_must_be_confirmed')];
+		}
+
+		$this->db->where('id', $id);
+		$this->db->update(db_prefix() . 'goods_delivery', [
+			'wf_confirmed'    => 0,
+			'wf_confirmed_by' => null,
+			'wf_confirmed_at' => null,
+		]);
+		$this->log_wh_activity($id, 'delivery', _l('wh_wf_log_unconfirmed'));
+
+		return ['success' => true, 'message' => _l('wh_wf_unconfirmed_successfully')];
+	}
+
+	/**
+	 * Valider définitivement un bon de livraison (étape 2) : sortie du stock
+	 */
+	public function validate_goods_delivery($id)
+	{
+		$goods_delivery = $this->get_goods_delivery($id);
+		if (!$goods_delivery) {
+			return ['success' => false, 'message' => _l('wh_wf_not_found')];
+		}
+		if (wh_delivery_wf_status($goods_delivery) != 'confirmed') {
+			return ['success' => false, 'message' => _l('wh_wf_must_be_confirmed')];
+		}
+
+		$check = $this->wh_check_delivery_stock($id);
+		if (!$check['ok']) {
+			return ['success' => false, 'message' => $check['message']];
+		}
+
+		$this->update_approve_request($id, 2, 1);
+
+		$this->log_wh_activity($id, 'delivery', _l('wh_wf_log_validated'));
+		$this->add_activity_log([
+			'rel_id'  => $id,
+			'rel_type' => 2,
+			'staffid' => get_staff_user_id(),
+			'date'    => date('Y-m-d H:i:s'),
+			'note'    => 'wh_wf_log_validated',
+		]);
+
+		// informer le créateur et celui qui a confirmé
+		$notify = array_filter([(int) $goods_delivery->addedfrom, (int) $goods_delivery->wf_confirmed_by]);
+		wh_voila_notify_staff(array_unique($notify), 'wh_wf_notification_validated', 'warehouse/manage_delivery/' . $id, [$goods_delivery->goods_delivery_code]);
+
+		return ['success' => true, 'message' => _l('wh_wf_validated_successfully')];
+	}
+
+	/**
+	 * Notifie les collaborateurs Inventaire qu'un BL (issu d'une facture / facture BL) attend la libération du stock
+	 */
+	public function wh_notify_delivery_to_release($goods_delivery_id)
+	{
+		$goods_delivery = $this->get_goods_delivery($goods_delivery_id);
+		if (!$goods_delivery) {
+			return false;
+		}
+
+		$document = '';
+		if (!empty($goods_delivery->invoice_id)) {
+			$document = format_invoice_number($goods_delivery->invoice_id);
+		}
+
+		$staff = wh_get_inventory_staff_to_notify();
+		wh_voila_notify_staff($staff, 'wh_wf_notification_release_stock', 'warehouse/manage_delivery/' . $goods_delivery_id, [$goods_delivery->goods_delivery_code, $document]);
+
+		return true;
 	}
 
 	/**
@@ -5114,6 +5311,11 @@ class Warehouse_model extends App_Model {
 			$data['unit'] = $unit_type->unit_name;
 		}
 
+		// SARL VOILA : prix de vente des produits finis renseignés uniquement par le rôle Commercial
+		if (function_exists('voila_filter_item_price_data')) {
+			$data = voila_filter_item_price_data($data, 0);
+		}
+
 		$this->db->insert(db_prefix() . 'items', $data);
 		$insert_id = $this->db->insert_id();
 
@@ -5422,6 +5624,11 @@ class Warehouse_model extends App_Model {
 
 		$data['rate'] = $data['rate'];
 		$data['purchase_price'] = $data['purchase_price'];
+
+		// SARL VOILA : prix de vente des produits finis renseignés uniquement par le rôle Commercial
+		if (function_exists('voila_filter_item_price_data')) {
+			$data = voila_filter_item_price_data($data, (int) $id);
+		}
 
 		//update column unit name use sales/items
 		$unit_type = get_unit_type($data['unit_id']);
@@ -6625,6 +6832,9 @@ class Warehouse_model extends App_Model {
 			$to_date_html =  _d($to_date); 
 		}
 
+		// SARL VOILA : prix de vente visibles uniquement par le rôle Commercial
+		$voila_show_sale = !function_exists('voila_can_view_sale_prices') || voila_can_view_sale_prices();
+
 		$html = '';
 		$html .= ' <p><h3 class="bold align_cen text-center">' . mb_strtoupper(_l('inventory_valuation_report')) . '</h3></p>
 
@@ -6744,11 +6954,11 @@ class Warehouse_model extends App_Model {
 			$html .= '<td class="td_style_r">' . $closing_quatity . '</td>
 
 
-			<td class="td_style_r">' . app_format_money((float)$commodity_list['rate'] , ''). '</td>
+			<td class="td_style_r">' . ($voila_show_sale ? app_format_money((float)$commodity_list['rate'] , '') : '-'). '</td>
 			<td class="td_style_r">' . app_format_money((float)$commodity_list['purchase_price'] , ''). '</td>
-			<td class="td_style_r">' . app_format_money((float) ($closing_quatity * $commodity_list['rate']), '') . '</td>
+			<td class="td_style_r">' . ($voila_show_sale ? app_format_money((float) ($closing_quatity * $commodity_list['rate']), '') : '-') . '</td>
 			<td class="td_style_r">' . app_format_money((float) ($closing_quatity * $commodity_list['purchase_price']), '') . '</td>
-			<td class="td_style_r">' . app_format_money((float) ((float) $closing_quatity * $commodity_list['rate'] - (float) $closing_quatity * $commodity_list['purchase_price']), '') . '</td>
+			<td class="td_style_r">' . ($voila_show_sale ? app_format_money((float) ((float) $closing_quatity * $commodity_list['rate'] - (float) $closing_quatity * $commodity_list['purchase_price']), '') : '-') . '</td>
 			</tr>';
 		}
 		$html .= '<tr>
@@ -6759,9 +6969,9 @@ class Warehouse_model extends App_Model {
 		<th colspan="1" class="td_text_r"></th>
 		<th colspan="1" class="td_text_r"></th>
 
-		<th colspan="1" class="td_text_r">' . app_format_money((float) ($total_amount_sold), '') . '</th>
+		<th colspan="1" class="td_text_r">' . ($voila_show_sale ? app_format_money((float) ($total_amount_sold), '') : '-') . '</th>
 		<th colspan="1" class="td_text_r">' . app_format_money((float) ($total_amount_purchased), '') . '</th>
-		<th colspan="1" class="td_text_r">' . app_format_money((float) ($total_expected_profit), '') . '</th>
+		<th colspan="1" class="td_text_r">' . ($voila_show_sale ? app_format_money((float) ($total_expected_profit), '') : '-') . '</th>
 		</tr>
 		</tbody>
 		</table>
@@ -6778,6 +6988,159 @@ class Warehouse_model extends App_Model {
 
 		return $html;
 
+	}
+
+	/**
+	 * Données détaillées du rapport d'évaluation des stocks (SARL VOILA)
+	 * Même logique de calcul que get_inventory_valuation_report_view(), avec détail des mouvements
+	 * et regroupement par groupe de produits.
+	 * @param  array $data from_date, to_date, warehouse_id (liste séparée par des virgules)
+	 * @return array
+	 */
+	public function get_inventory_valuation_detailed_data($data)
+	{
+		$from_date = $data['from_date'];
+		$to_date   = $data['to_date'];
+		if (!$this->check_format_date($from_date)) {
+			$from_date = to_sql_date($from_date);
+		}
+		if (!$this->check_format_date($to_date)) {
+			$to_date = to_sql_date($to_date);
+		}
+
+		$warehouse_ids = [];
+		if (isset($data['warehouse_id']) && $data['warehouse_id'] !== '') {
+			foreach (explode(',', is_array($data['warehouse_id']) ? implode(',', $data['warehouse_id']) : $data['warehouse_id']) as $warehouse_id) {
+				if ((int) $warehouse_id > 0) {
+					$warehouse_ids[] = (int) $warehouse_id;
+				}
+			}
+		}
+
+		$gtd = db_prefix() . 'goods_transaction_detail';
+		$where_wh = $where_wh_in = $where_wh_out = '';
+		if (count($warehouse_ids) > 0) {
+			$a = $b = $c = [];
+			foreach ($warehouse_ids as $warehouse_id) {
+				$a[] = 'find_in_set(' . $warehouse_id . ', ' . $gtd . '.warehouse_id)';
+				$b[] = 'find_in_set(' . $warehouse_id . ', ' . $gtd . '.to_stock_name)';
+				$c[] = 'find_in_set(' . $warehouse_id . ', ' . $gtd . '.from_stock_name)';
+			}
+			$where_wh     = ' AND (' . implode(' OR ', $a) . ')';
+			$where_wh_in  = ' AND (' . implode(' OR ', array_merge($a, $b)) . ')';
+			$where_wh_out = ' AND (' . implode(' OR ', array_merge($a, $c)) . ')';
+		}
+
+		$commodity_lists = $this->db->query('SELECT ' . $gtd . '.commodity_id, ' . db_prefix() . 'items.commodity_code, ' . db_prefix() . 'items.rate, ' . db_prefix() . 'items.purchase_price, ' . db_prefix() . 'items.description as commodity_name, ' . db_prefix() . 'items.group_id, ' . db_prefix() . 'items_groups.name as group_name, ' . db_prefix() . 'ware_unit_type.unit_name
+			FROM ' . $gtd . '
+			LEFT JOIN ' . db_prefix() . 'items ON ' . $gtd . '.commodity_id = ' . db_prefix() . 'items.id
+			LEFT JOIN ' . db_prefix() . 'items_groups ON ' . db_prefix() . 'items.group_id = ' . db_prefix() . 'items_groups.id
+			LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id
+			WHERE ' . db_prefix() . 'items.active = 1' . $where_wh . '
+			GROUP BY ' . $gtd . '.commodity_id
+			ORDER BY ' . db_prefix() . 'items_groups.name ASC, ' . db_prefix() . 'items.commodity_code ASC')->result_array();
+
+		// cumul des quantités entrées / sorties (mêmes règles que le rapport d'origine)
+		$sum_moves = function ($direction, $date_condition) use ($gtd, $where_wh_in, $where_wh_out) {
+			if ($direction == 'in') {
+				$sql = 'SELECT commodity_id, quantity, status, old_quantity FROM ' . $gtd . ' WHERE (status = 1 OR status = 4 OR status = 3) AND ' . $date_condition . $where_wh_in;
+			} else {
+				$sql = 'SELECT commodity_id, quantity, status, old_quantity FROM ' . $gtd . ' WHERE (status = 2 OR status = 4 OR status = 3) AND ' . $date_condition . $where_wh_out;
+			}
+			$result = [];
+			foreach ($this->db->query($sql)->result_array() as $row) {
+				$qty = 0;
+				if ($row['status'] == 3) {
+					$diff = (float) $row['quantity'] - (float) $row['old_quantity'];
+					if ($direction == 'in' && $diff > 0) {
+						$qty = $diff;
+					} elseif ($direction == 'out' && $diff < 0) {
+						$qty = abs($diff);
+					}
+				} else {
+					$qty = (float) $row['quantity'];
+				}
+				if (!isset($result[$row['commodity_id']])) {
+					$result[$row['commodity_id']] = 0;
+				}
+				$result[$row['commodity_id']] += $qty;
+			}
+
+			return $result;
+		};
+
+		$before   = 'date_format(date_add,"%Y-%m-%d") < ' . $this->db->escape($from_date);
+		$between  = $this->db->escape($from_date) . ' <= date_format(date_add,"%Y-%m-%d") AND date_format(date_add,"%Y-%m-%d") <= ' . $this->db->escape($to_date);
+
+		$import_openings = $sum_moves('in', $before);
+		$export_openings = $sum_moves('out', $before);
+		$import_periods  = $sum_moves('in', $between);
+		$export_periods  = $sum_moves('out', $between);
+
+		$groups = [];
+		$totals = ['opening' => 0, 'import' => 0, 'export' => 0, 'closing' => 0, 'purchase_value' => 0, 'sale_value' => 0, 'profit' => 0, 'items' => 0];
+
+		foreach ($commodity_lists as $item) {
+			$id      = $item['commodity_id'];
+			$opening = ($import_openings[$id] ?? 0) - ($export_openings[$id] ?? 0);
+			$import  = $import_periods[$id] ?? 0;
+			$export  = $export_periods[$id] ?? 0;
+			$closing = $opening + $import - $export;
+
+			$row = [
+				'commodity_code' => $item['commodity_code'],
+				'commodity_name' => $item['commodity_name'],
+				'unit_name'      => $item['unit_name'],
+				'opening'        => $opening,
+				'import'         => $import,
+				'export'         => $export,
+				'closing'        => $closing,
+				'purchase_price' => (float) $item['purchase_price'],
+				'rate'           => (float) $item['rate'],
+				'purchase_value' => $closing * (float) $item['purchase_price'],
+				'sale_value'     => $closing * (float) $item['rate'],
+			];
+			$row['profit'] = $row['sale_value'] - $row['purchase_value'];
+
+			$group_key = (int) $item['group_id'];
+			if (!isset($groups[$group_key])) {
+				$groups[$group_key] = [
+					'name'   => $item['group_name'] != '' ? $item['group_name'] : _l('wh_report_no_group'),
+					'items'  => [],
+					'totals' => ['opening' => 0, 'import' => 0, 'export' => 0, 'closing' => 0, 'purchase_value' => 0, 'sale_value' => 0, 'profit' => 0],
+				];
+			}
+			$groups[$group_key]['items'][] = $row;
+			foreach (['opening', 'import', 'export', 'closing', 'purchase_value', 'sale_value', 'profit'] as $key) {
+				$groups[$group_key]['totals'][$key] += $row[$key];
+				$totals[$key] += $row[$key];
+			}
+			$totals['items']++;
+		}
+
+		$warehouse_names = [];
+		foreach ($warehouse_ids as $warehouse_id) {
+			$warehouse = $this->get_warehouse($warehouse_id);
+			if ($warehouse) {
+				$warehouse_names[] = $warehouse->warehouse_name;
+			}
+		}
+
+		return [
+			'from_date'  => $from_date,
+			'to_date'    => $to_date,
+			'warehouses' => count($warehouse_names) > 0 ? implode(', ', $warehouse_names) : _l('wh_report_all_warehouses'),
+			'groups'     => $groups,
+			'totals'     => $totals,
+		];
+	}
+
+	/**
+	 * PDF détaillé du rapport d'évaluation des stocks
+	 */
+	public function inventory_valuation_report_pdf($report_data)
+	{
+		return app_pdf('inventory_valuation_report', module_dir_path(WAREHOUSE_MODULE_NAME, 'libraries/pdf/Inventory_valuation_report_pdf.php'), $report_data);
 	}
 
 	/**
@@ -7010,6 +7373,18 @@ class Warehouse_model extends App_Model {
     		$data['approval'] = 1;
     	}
 
+    	// Workflow SARL VOILA : une modification remet le BL en brouillon (à reconfirmer)
+    	if (wh_delivery_workflow_enabled()) {
+    		$data['approval'] = 0;
+    		$data['wf_confirmed'] = 0;
+    		$data['wf_confirmed_by'] = null;
+    		$data['wf_confirmed_at'] = null;
+    	}
+
+    	if (isset($data['commodity_group_id'])) {
+    		$data['commodity_group_id'] = (int) $data['commodity_group_id'] > 0 ? (int) $data['commodity_group_id'] : null;
+    	}
+
     	if (isset($data['hot_purchase'])) {
     		$hot_purchase = $data['hot_purchase'];
     		unset($data['hot_purchase']);
@@ -7019,6 +7394,7 @@ class Warehouse_model extends App_Model {
     		unset($data['edit_approval']);
     	}
 
+    	$save_and_send_request = 'false';
     	if(isset($data['save_and_send_request']) ){
 	    		$save_and_send_request = $data['save_and_send_request'];
 	    		unset($data['save_and_send_request']);
@@ -7045,6 +7421,9 @@ class Warehouse_model extends App_Model {
 
     	$goods_delivery_id = $data['id'];
     	unset($data['id']);
+
+    	// le numéro du document n'est jamais modifié par le formulaire
+    	unset($data['goods_delivery_code']);
 
     	$this->db->where('id', $goods_delivery_id);
     	$this->db->update(db_prefix() . 'goods_delivery', $data);
@@ -7153,7 +7532,7 @@ class Warehouse_model extends App_Model {
 
 
 			//send request approval
-    	if($save_and_send_request == 'true'){
+    	if($save_and_send_request == 'true' && !wh_delivery_workflow_enabled()){
     		/*check send request with type =2 , inventory delivery voucher*/
     		$check_r = $this->check_inventory_delivery_voucher(['rel_id' => $goods_delivery_id, 'rel_type' => '2']);
 
@@ -7299,6 +7678,11 @@ class Warehouse_model extends App_Model {
 
 		$goods_receipt_id = $data['id'];
 		unset($data['id']);
+		unset($data['goods_receipt_code']);
+
+		if (isset($data['commodity_group_id'])) {
+			$data['commodity_group_id'] = (int) $data['commodity_group_id'] > 0 ? (int) $data['commodity_group_id'] : null;
+		}
 
 		$results = 0;
 
@@ -7987,9 +8371,9 @@ class Warehouse_model extends App_Model {
 
     	}
 
-    	if(isset($insert_id)){
-    		/*update next number setting*/
-    		$this->update_inventory_setting(['next_inventory_received_mumber' =>  get_warehouse_option('next_inventory_received_mumber')+1]);
+    	if(isset($insert_id) && $insert_id){
+    		/*numéro définitif (par groupe de produits) + incrémentation du compteur*/
+    		wh_assign_document_number('receipt', $insert_id, 0);
     	}
 
 		//approval if not approval setting
@@ -8088,6 +8472,7 @@ class Warehouse_model extends App_Model {
 
     		$data['total_money'] 	= (float)$invoice_value->subtotal + (float)$invoice_value->total_tax;
     		$data['after_discount'] 	= (float)$invoice_value->subtotal + (float)$invoice_value->total_tax;
+    		$data['total_discount'] 	= (float)$invoice_value->discount_total;
 
     		/*get data for goods delivery detail*/
     		/*get item in invoices*/
@@ -8238,13 +8623,20 @@ class Warehouse_model extends App_Model {
 
     		$this->add_activity_log($data_log);
 
-    		/*update next number setting*/
-    		$this->update_inventory_setting(['next_inventory_delivery_mumber' =>  get_warehouse_option('next_inventory_delivery_mumber')+1]);
+    		/*numéro définitif (par groupe de produits) + incrémentation du compteur*/
+    		wh_assign_document_number('delivery', $insert_id, 0);
 
 
 
     	}
 
+		// Workflow SARL VOILA : pas de sortie de stock automatique, les collaborateurs Inventaire sont notifiés
+    	if (wh_delivery_workflow_enabled()) {
+    		if (isset($insert_id) && $insert_id) {
+    			$this->wh_notify_delivery_to_release($insert_id);
+    		}
+    		$flag_export_warehouse = 0;
+    	}
 
 		//check inventory warehouse => export warehouse
     	if($flag_export_warehouse == 1){
@@ -10137,6 +10529,9 @@ class Warehouse_model extends App_Model {
     				'total_discount' => $data_insert['goods_delivery']['total_discount'],
     				'after_discount' => $data_insert['goods_delivery']['after_discount'],
     				'approval' => 0,
+    				'wf_confirmed' => 0,
+    				'wf_confirmed_by' => null,
+    				'wf_confirmed_at' => null,
     			]);
 
     			$insert_id = $value['id'];
@@ -10199,14 +10594,21 @@ class Warehouse_model extends App_Model {
     		$this->add_activity_log($data_log);
 
     		if($flag_insert == 1){
-    			/*update next number setting*/
-    			$this->update_inventory_setting(['next_inventory_delivery_mumber' =>  get_warehouse_option('next_inventory_delivery_mumber')+1]);
+    			/*numéro définitif (par groupe de produits) + incrémentation du compteur*/
+    			wh_assign_document_number('delivery', $insert_id, 0);
 
     		}
 
 
     	}
 
+		// Workflow SARL VOILA : pas de sortie de stock automatique, les collaborateurs Inventaire sont notifiés
+    	if (wh_delivery_workflow_enabled()) {
+    		if (isset($insert_id) && $insert_id) {
+    			$this->wh_notify_delivery_to_release($insert_id);
+    		}
+    		$flag_export_warehouse = 0;
+    	}
 
 		//check inventory warehouse => export warehouse
     	if($flag_export_warehouse == 1){

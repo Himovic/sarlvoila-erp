@@ -143,7 +143,7 @@
 
                                     <tr class="project-overview">
                                       <td class="bold"><?php echo _l('rate'); ?></td>
-                                      <td><?php echo app_format_money((float)$commodity_item->rate,'') ; ?></td>
+                                      <td><?php if (!function_exists('voila_can_view_item_price') || voila_can_view_item_price($commodity_item)) { echo app_format_money((float)$commodity_item->rate,''); if (isset($commodity_item->rate_bl) && $commodity_item->rate_bl !== null) { echo ' <small class="text-muted">(' . _l('voila_bl_short') . ' : ' . app_format_money((float)$commodity_item->rate_bl,'') . ')</small>'; } } else { echo voila_hidden_price_html(); } ?></td>
                                    </tr>
 
                                    <tr class="project-overview">

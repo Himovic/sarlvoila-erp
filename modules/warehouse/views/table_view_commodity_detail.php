@@ -150,7 +150,7 @@ if(!isset($warehouse_ft) && !isset($commodity_ft)  && ($alert_filter == '')){
                     $data = '';
                 }
             }elseif ($aColumns[$i] == 'rate') {
-                $_data = app_format_money((float)$aRow['rate'],'');
+                $_data = (!function_exists('voila_can_view_item_price') || voila_can_view_item_price(['group_id' => $aRow['group_id']])) ? app_format_money((float)$aRow['rate'],'') : voila_hidden_price_html();
             }elseif($aColumns[$i] == 'purchase_price'){
                 $_data = app_format_money((float)$aRow['purchase_price'],'');
 
@@ -229,7 +229,7 @@ if(!isset($warehouse_ft) && !isset($commodity_ft)  && ($alert_filter == '')){
                     $data = '';
                 }
             }elseif ($aColumns[$i] == 'rate') {
-                $_data = app_format_money((float)$aRow['rate'],'');
+                $_data = (!function_exists('voila_can_view_item_price') || voila_can_view_item_price(['group_id' => $aRow['group_id']])) ? app_format_money((float)$aRow['rate'],'') : voila_hidden_price_html();
             }elseif($aColumns[$i] == 'purchase_price'){
                 $_data = app_format_money((float)$aRow['purchase_price'],'');
 

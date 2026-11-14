@@ -1,5 +1,18 @@
 <?php defined('BASEPATH') or exit('No direct script access allowed'); ?>
 <?php init_head(); ?>
+<style>
+  /* Champ Quantité agrandi (réception / livraison) */
+  .invoice-items-table th.wh-qty-col { min-width: 150px; }
+  .invoice-items-table td.quantities { min-width: 150px; }
+  .invoice-items-table td.quantities input[type="number"] {
+    min-width: 140px;
+    width: 100%;
+    height: 38px;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: right;
+  }
+</style>
 
 <div id="wrapper">
 	<div class="content">
@@ -31,6 +44,19 @@
 							<div class="col-md-6">
 								<?php $goods_receipt_code =isset($goods_receipt) ? $goods_receipt->goods_receipt_code : (isset($goods_code) ? $goods_code : '');?>
 								<?php echo render_input('goods_receipt_code', 'stock_received_docket_number',$goods_receipt_code,'',array('disabled' => 'true')) ?>
+								<?php if(wh_numbering_by_group_enabled()){ ?>
+									<?php $selected_group = isset($goods_receipt) ? $goods_receipt->commodity_group_id : ''; ?>
+									<div class="form-group">
+										<label for="commodity_group_id"><?php echo _l('commodity_group'); ?></label>
+										<i class="fa fa-question-circle" data-toggle="tooltip" data-title="<?php echo _l('wh_group_numbering_form_tooltip'); ?>"></i>
+										<select name="commodity_group_id" id="commodity_group_id" class="selectpicker" data-width="100%" data-live-search="true" data-preview-type="receipt" <?php if(isset($goods_receipt)){ echo 'disabled'; } ?>>
+											<option value=""><?php echo _l('wh_group_auto_detect'); ?></option>
+											<?php foreach(wh_get_commodity_groups_for_select() as $group){ ?>
+												<option value="<?php echo $group['id']; ?>" <?php if($selected_group == $group['id']){ echo 'selected'; } ?>><?php echo html_escape($group['name']); ?></option>
+											<?php } ?>
+										</select>
+									</div>
+								<?php } ?>
 							</div>
 							<div class="col-md-3">
 								<?php $date_c =  isset($goods_receipt) ? $goods_receipt->date_c : $current_day?>
@@ -174,9 +200,9 @@
 								<thead>
 									<tr>
 										<th></th>
-										<th width="20%" align="left"><i class="fa fa-exclamation-circle" aria-hidden="true" data-toggle="tooltip" data-title="<?php echo _l('item_description_new_lines_notice'); ?>"></i> <?php echo _l('invoice_table_item_heading'); ?></th>
-										<th width="15%" align="left"><?php echo _l('warehouse_name'); ?></th>
-										<th width="10%" align="right" class="qty"><?php echo _l('quantity'); ?></th>
+										<th width="18%" align="left"><i class="fa fa-exclamation-circle" aria-hidden="true" data-toggle="tooltip" data-title="<?php echo _l('item_description_new_lines_notice'); ?>"></i> <?php echo _l('invoice_table_item_heading'); ?></th>
+										<th width="13%" align="left"><?php echo _l('warehouse_name'); ?></th>
+										<th width="16%" align="right" class="qty wh-qty-col"><?php echo _l('quantity'); ?></th>
 										<th width="10%" align="right"><?php echo _l('unit_price'); ?></th>
 										<th width="12%" align="right"><?php echo _l('invoice_table_tax_heading'); ?></th>
 										<th width="10%" align="right"><?php echo _l('lot_number'); ?></th>
@@ -279,6 +305,7 @@
 
 <?php init_tail(); ?>
 <?php require 'modules/warehouse/assets/js/purchase_js.php';?>
+<?php $this->load->view('warehouse/includes/wh_group_number_preview_js'); ?>
 </body>
 </html>
 

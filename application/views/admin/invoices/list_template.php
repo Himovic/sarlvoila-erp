@@ -4,11 +4,26 @@
         <div class="col-md-12 tw-mb-2">
             <div class="_buttons sm:tw-space-x-1 rtl:sm:tw-space-x-reverse">
                 <?php if (staff_can('create', 'invoices')) { ?>
+                <?php if (isset($document_type) && $document_type == 'bl') { ?>
+                <a href="<?= admin_url('invoices/invoice?document_type=bl'); ?>"
+                    class="btn btn-primary pull-left new new-invoice-list">
+                    <i class="fa-regular fa-plus tw-mr-1"></i>
+                    <?= _l('voila_create_bl_invoice'); ?>
+                </a>
+                <?php } else { ?>
                 <a href="<?= admin_url('invoices/invoice'); ?>"
                     class="btn btn-primary pull-left new new-invoice-list">
                     <i class="fa-regular fa-plus tw-mr-1"></i>
                     <?= _l('create_new_invoice'); ?>
                 </a>
+                <?php if (function_exists('voila_doc_type_supported') && voila_doc_type_supported() && ! isset($project) && ! isset($customer)) { ?>
+                <a href="<?= admin_url('invoices/invoice?document_type=bl'); ?>"
+                    class="btn btn-default pull-left">
+                    <i class="fa-regular fa-plus tw-mr-1"></i>
+                    <?= _l('voila_create_bl_invoice'); ?>
+                </a>
+                <?php } ?>
+                <?php } ?>
                 <?php } ?>
                 <?php if (! isset($project) && ! isset($customer)) { ?>
                 <?php if (staff_can('create', 'payments')) { ?>

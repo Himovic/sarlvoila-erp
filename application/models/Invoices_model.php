@@ -495,7 +495,7 @@ class Invoices_model extends App_Model
 
             // Update next invoice number in settings if status is not draft
             if (!$this->is_draft($insert_id)) {
-                $this->increment_next_number();
+                $this->increment_next_number($insert_id);
             }
 
             foreach ($items as $key => $item) {
@@ -612,8 +612,12 @@ class Invoices_model extends App_Model
         $_invoice                     = $this->get($id);
         $new_invoice_data             = [];
         $new_invoice_data['clientid'] = $_invoice->clientid;
-        $new_invoice_data['number']   = get_option('next_invoice_number');
+        $new_invoice_data['number']   = get_option($this->next_number_option(null, $_invoice->document_type ?? null));
         $new_invoice_data['date']     = _d(date('Y-m-d'));
+        // SARL VOILA : la copie d'une facture BL reste une facture BL
+        if (isset($_invoice->document_type)) {
+            $new_invoice_data['document_type'] = $_invoice->document_type;
+        }
 
         if ($_invoice->duedate && get_option('invoice_due_after') != 0) {
             $new_invoice_data['duedate'] = _d(date('Y-m-d', strtotime('+' . get_option('invoice_due_after') . ' DAY', strtotime(date('Y-m-d')))));
@@ -1213,11 +1217,11 @@ class Invoices_model extends App_Model
             }
 
             if (get_option('invoice_number_decrement_on_delete') == 1 &&
-            get_option('next_invoice_number') > 1 &&
+            get_option($this->next_number_option(null, $invoice->document_type ?? null)) > 1 &&
             $simpleDelete == false &&
             !$isDraft) {
                 // Decrement next invoice number to
-                $this->decrement_next_number();
+                $this->decrement_next_number(null, $invoice->document_type ?? null);
             }
 
             if ($simpleDelete == false) {
@@ -1696,7 +1700,7 @@ class Invoices_model extends App_Model
 
             $this->save_formatted_number($id);
 
-            $this->decrement_next_number();
+            $this->decrement_next_number($id);
 
             return false;
         }
@@ -1713,7 +1717,7 @@ class Invoices_model extends App_Model
         // the invoice status is updated before send return back to draft status
         // and actually update the number to the orignal number
         if ($isDraft && $status_updated !== false) {
-            $this->decrement_next_number();
+            $this->decrement_next_number($id);
 
             $this->db->where('id', $invoice->id);
             $this->db->update('invoices', [
@@ -1845,12 +1849,12 @@ class Invoices_model extends App_Model
         $this->db->select('number')->where('id', $id);
         $invoice = $this->db->get('invoices')->row();
 
-        $newNumber = get_option('next_invoice_number');
+        $newNumber = get_option($this->next_number_option($id));
 
         $this->db->where('id', $id);
         $this->db->update('invoices', ['number' => $newNumber]);
 
-        $this->increment_next_number();
+        $this->increment_next_number($id);
 
         return $invoice->number;
     }
@@ -1870,12 +1874,29 @@ class Invoices_model extends App_Model
      *
      * @return void
      */
-    public function increment_next_number()
+    public function increment_next_number($id = null, $document_type = null)
     {
         // Update next invoice number in settings
-        $this->db->where('name', 'next_invoice_number');
+        $this->db->where('name', $this->next_number_option($id, $document_type));
         $this->db->set('value', 'value+1', false);
         $this->db->update(db_prefix() . 'options');
+    }
+
+    /**
+     * SARL VOILA : option du prochain numéro selon le type de document (facture / facture BL)
+     *
+     * @param  mixed  $id            invoice id
+     * @param  string $document_type invoice|bl
+     *
+     * @return string
+     */
+    public function next_number_option($id = null, $document_type = null)
+    {
+        if (function_exists('voila_invoice_next_number_option')) {
+            return voila_invoice_next_number_option($id, $document_type);
+        }
+
+        return 'next_invoice_number';
     }
 
     /**
@@ -1885,9 +1906,9 @@ class Invoices_model extends App_Model
      *
      * @return void
      */
-    public function decrement_next_number()
+    public function decrement_next_number($id = null, $document_type = null)
     {
-        $this->db->where('name', 'next_invoice_number');
+        $this->db->where('name', $this->next_number_option($id, $document_type));
         $this->db->set('value', 'value-1', false);
         $this->db->update(db_prefix() . 'options');
     }

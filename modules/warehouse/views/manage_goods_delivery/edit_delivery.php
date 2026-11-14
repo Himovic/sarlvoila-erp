@@ -57,6 +57,8 @@
                 </div>
               </div>
 
+              <?php $this->load->view('warehouse/manage_goods_delivery/wf_actions', ['goods_delivery' => $goods_delivery, 'wf_redirect' => 'edit']); ?>
+
               <table class="table">
                 <tbody>
                   <?php 
@@ -431,7 +433,7 @@
                   <div class="pull-right">
 
                     <?php 
-                    if($goods_delivery->approval != 1 && ($check_approve_status == false))
+                    if($goods_delivery->approval != 1 && ($check_approve_status == false) && !wh_delivery_workflow_enabled())
 
                       { ?>
                         <?php if($check_appr && $check_appr != false){ ?>

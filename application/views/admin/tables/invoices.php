@@ -55,6 +55,12 @@ return App_table::find('invoices')
             array_push($where, 'AND project_id=' . $this->ci->db->escape_str($project_id));
         }
 
+        // SARL VOILA : liste des factures / des factures BL
+        $voila_doc_type = $this->ci->input->post('document_type');
+        if (function_exists('voila_doc_type_supported') && voila_doc_type_supported() && in_array($voila_doc_type, ['invoice', 'bl'])) {
+            array_push($where, 'AND ' . db_prefix() . 'invoices.document_type="' . $this->ci->db->escape_str($voila_doc_type) . '"');
+        }
+
         if (staff_cant('view', 'invoices')) {
             $userWhere = 'AND ' . get_invoices_where_sql_for_staff(get_staff_user_id());
             array_push($where, $userWhere);
@@ -77,7 +83,7 @@ return App_table::find('invoices')
             'hash',
             'recurring',
             'deleted_customer_name',
-        ]);
+        ] + (function_exists('voila_doc_type_supported') && voila_doc_type_supported() ? [99 => db_prefix() . 'invoices.document_type'] : []));
         $output  = $result['output'];
         $rResult = $result['rResult'];
 
@@ -101,6 +107,10 @@ return App_table::find('invoices')
 
             if ($aRow['recurring'] > 0) {
                 $numberOutput .= '<br /><span class="label label-primary inline-block tw-mt-1 tw-font-medium"> ' . _l('invoice_recurring_indicator') . '</span>';
+            }
+
+            if (isset($aRow['document_type']) && $aRow['document_type'] == 'bl') {
+                $numberOutput .= ' <span class="label label-info inline-block tw-mt-1 tw-font-medium">' . _l('voila_bl_short') . '</span>';
             }
 
             $numberOutput .= '<div class="row-options">';

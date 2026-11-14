@@ -7,7 +7,9 @@ $dimensions = $pdf->getPageDimensions();
 $info_right_column = '';
 $info_left_column  = '';
 
-$info_right_column .= '<span style="font-weight:bold;font-size:27px;">' . _l('invoice_pdf_heading') . '</span><br />';
+// SARL VOILA : titre "BON DE LIVRAISON" pour les factures BL
+$voila_pdf_heading = function_exists('voila_is_bl_invoice') && voila_is_bl_invoice($invoice) ? _l('voila_bl_pdf_heading') : _l('invoice_pdf_heading');
+$info_right_column .= '<span style="font-weight:bold;font-size:27px;">' . $voila_pdf_heading . '</span><br />';
 $info_right_column .= '<b style="color:#4e4e4e;"># ' . $invoice_number . '</b>';
 
 if (get_option('show_status_on_pdf_ei') == 1) {

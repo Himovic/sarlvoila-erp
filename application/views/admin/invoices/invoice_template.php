@@ -133,13 +133,20 @@
                     </div>
                 </div>
                 <?php $next_invoice_number = get_option('next_invoice_number'); ?>
+                <?php
+                // SARL VOILA : numérotation propre aux factures BL
+                $voila_is_bl = isset($document_type) && $document_type == 'bl';
+                if ($voila_is_bl) {
+                    $next_invoice_number = get_option('voila_next_bl_number');
+                }
+                ?>
                 <?php $format              = get_option('invoice_number_format'); ?>
                 <?php
 if (isset($invoice)) {
     $format = $invoice->number_format;
 }
 
-$prefix = get_option('invoice_prefix');
+$prefix = $voila_is_bl ? get_option('voila_bl_prefix') : get_option('invoice_prefix');
 
 if ($format == 1) {
     $__number = $next_invoice_number;

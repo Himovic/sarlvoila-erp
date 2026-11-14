@@ -22,11 +22,24 @@
                         </div>
                         <?= render_input('description', 'invoice_item_add_edit_description'); ?>
                         <?= render_textarea('long_description', 'invoice_item_long_description'); ?>
+                        <?php $voila_prices = function_exists('voila_can_edit_sale_prices'); ?>
+                        <?php if ($voila_prices) { ?>
+                        <div class="alert alert-info voila-price-locked hide">
+                            <i class="fa fa-lock"></i> <?= _l('voila_price_locked_notice'); ?>
+                        </div>
+                        <div class="voila-price-fields">
+                        <?php } ?>
                         <div class="form-group">
                             <label for="rate" class="control-label">
-                                <?= _l('invoice_item_add_edit_rate_currency', e($base_currency->name) . ' <small>(' . _l('base_currency_string') . ')</small>'); ?></label>
+                                <?= $voila_prices ? _l('voila_rate_invoice') . ' - ' : ''; ?><?= _l('invoice_item_add_edit_rate_currency', e($base_currency->name) . ' <small>(' . _l('base_currency_string') . ')</small>'); ?></label>
                             <input type="number" id="rate" name="rate" class="form-control" value="">
                         </div>
+                        <?php if ($voila_prices && voila_doc_type_supported()) { ?>
+                        <div class="form-group">
+                            <label for="rate_bl" class="control-label"><?= _l('voila_rate_bl'); ?> <small>(<?= e($base_currency->name); ?>)</small></label>
+                            <input type="number" id="rate_bl" name="rate_bl" class="form-control" value="" step="any">
+                        </div>
+                        <?php } ?>
                         <?php
                             foreach ($currencies as $currency) {
                                 if ($currency['isdefault'] == 0 && total_rows(db_prefix() . 'clients', ['default_currency' => $currency['id']]) > 0) { ?>
@@ -43,6 +56,9 @@
                         <?php }
                                 }
 ?>
+                        <?php if ($voila_prices) { ?>
+                        </div>
+                        <?php } ?>
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
@@ -192,6 +208,7 @@
             $('select[name="tax"]').selectpicker('val', '').change();
             $itemModal.find('.add-title').removeClass('hide');
             $itemModal.find('.edit-title').addClass('hide');
+            voila_toggle_item_price_fields(true);
 
             var id = $(event.relatedTarget).data('id');
             // If id found get the text from the datatable
@@ -204,7 +221,9 @@
                     $itemModal.find('input[name="description"]').val(response.description);
                     $itemModal.find('textarea[name="long_description"]').val(response.long_description
                         .replace(/(<|<)br\s*\/*(>|>)/g, " "));
-                    $itemModal.find('input[name="rate"]').val(response.rate);
+                    $itemModal.find('input[name="rate"]').val(typeof(response.rate_invoice) !== 'undefined' ? response.rate_invoice : response.rate);
+                    $itemModal.find('input[name="rate_bl"]').val(response.rate_bl);
+                    voila_toggle_item_price_fields(response.voila_price_editable);
                     $itemModal.find('input[name="unit"]').val(response.unit);
                     $('select[name="tax"]').selectpicker('val', response.taxid).change();
                     $('select[name="tax2"]').selectpicker('val', response.taxid_2).change();
@@ -233,7 +252,35 @@
             $('#item_select').selectpicker('val', '');
         });
 
+        // SARL VOILA : prix des produits finis réservés au rôle Commercial
+        $("body").on('change', '#sales_item_modal #group_id', function() {
+            if (voilaCanEditSalePrices) {
+                return;
+            }
+            var isFinished = voilaFinishedGroups.indexOf(parseInt($(this).val())) !== -1;
+            var itemId = $('#sales_item_modal input[name="itemid"]').val();
+            // article existant déjà verrouillé : on ne le déverrouille pas
+            if (itemId !== '' && $('#sales_item_modal .voila-price-fields').hasClass('hide')) {
+                return;
+            }
+            voila_toggle_item_price_fields(!isFinished);
+        });
+
         validate_item_form();
+    }
+
+    var voilaCanEditSalePrices = <?= json_encode(! function_exists('voila_can_edit_sale_prices') || voila_can_edit_sale_prices()); ?>;
+    var voilaFinishedGroups = <?= json_encode(function_exists('voila_finished_group_ids') ? voila_finished_group_ids() : []); ?>;
+
+    function voila_toggle_item_price_fields(editable) {
+        var $modal = $('#sales_item_modal');
+        if (editable === false) {
+            $modal.find('.voila-price-fields').addClass('hide');
+            $modal.find('.voila-price-locked').removeClass('hide');
+        } else {
+            $modal.find('.voila-price-fields').removeClass('hide');
+            $modal.find('.voila-price-locked').addClass('hide');
+        }
     }
 
     function validate_item_form() {
@@ -241,7 +288,9 @@
         appValidateForm($('#invoice_item_form'), {
             description: 'required',
             rate: {
-                required: true,
+                required: function() {
+                    return !$('#sales_item_modal .voila-price-fields').hasClass('hide');
+                },
             }
         }, manage_invoice_items);
     }

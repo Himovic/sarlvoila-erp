@@ -8,7 +8,7 @@
 					<div class="md:tw-flex md:tw-items-center">
 						<div class="tw-grow">
 							<h4 class="tw-my-0 tw-font-bold tw-text-xl">
-								<?= _l('invoices'); ?>
+								<?= isset($document_type) && $document_type == 'bl' ? _l('voila_bl_invoices') : _l('invoices'); ?>
 							</h4>
 							<?php if (! isset($project)) { ?>
 							<a href="<?= admin_url('invoices/recurring'); ?>"

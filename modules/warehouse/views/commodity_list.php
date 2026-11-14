@@ -571,10 +571,18 @@
                                 <div class="col-md-6">
 
                                      <?php $premium_rates = isset($premium_rates) ? $premium_rates : '' ?>
+                                    <div class="voila-wh-price-fields">
                                     <?php 
                                     $attr = array();
                                      //$attr = ['data-type' => 'currency'];
-                                     echo render_input('rate', 'rate','', 'number', $attr); ?>
+                                     echo render_input('rate', function_exists('voila_can_edit_sale_prices') ? 'voila_rate_invoice' : 'rate','', 'number', $attr); ?>
+                                    <?php if (function_exists('voila_doc_type_supported') && voila_doc_type_supported()) { ?>
+                                      <?php echo render_input('rate_bl', 'voila_rate_bl', '', 'number', ['step' => 'any']); ?>
+                                    <?php } ?>
+                                    </div>
+                                    <?php if (function_exists('voila_can_edit_sale_prices')) { ?>
+                                    <div class="alert alert-info voila-wh-price-locked hide"><i class="fa fa-lock"></i> <?php echo _l('voila_price_locked_notice'); ?></div>
+                                    <?php } ?>
 
 
                                 </div>

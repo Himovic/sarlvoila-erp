@@ -1469,6 +1469,65 @@ class warehouse extends AdminController {
 	}
 
 	/**
+	 * Confirmer un bon de livraison (workflow SARL VOILA)
+	 */
+	public function confirm_delivery($id) {
+		if (!wh_delivery_can('confirm')) {
+			access_denied('warehouse_delivery');
+		}
+		$result = $this->warehouse_model->confirm_goods_delivery($id);
+		$this->wh_workflow_response($result, $id);
+	}
+
+	/**
+	 * Annuler la confirmation d'un bon de livraison
+	 */
+	public function unconfirm_delivery($id) {
+		if (!wh_delivery_can('confirm') && !wh_delivery_can('validate')) {
+			access_denied('warehouse_delivery');
+		}
+		$result = $this->warehouse_model->unconfirm_goods_delivery($id);
+		$this->wh_workflow_response($result, $id);
+	}
+
+	/**
+	 * Valider définitivement un bon de livraison : sortie du stock
+	 */
+	public function validate_delivery($id) {
+		if (!wh_delivery_can('validate')) {
+			access_denied('warehouse_delivery');
+		}
+		$result = $this->warehouse_model->validate_goods_delivery($id);
+		$this->wh_workflow_response($result, $id);
+	}
+
+	/**
+	 * Réponse commune des actions du workflow (ajax ou redirection)
+	 */
+	private function wh_workflow_response($result, $id) {
+		if ($this->input->is_ajax_request()) {
+			echo json_encode($result);
+			die;
+		}
+		set_alert($result['success'] ? 'success' : 'warning', $result['message']);
+		$redirect = $this->input->get('redirect');
+		if ($redirect == 'edit') {
+			redirect(admin_url('warehouse/edit_delivery/' . $id));
+		}
+		redirect(admin_url('warehouse/manage_delivery/' . $id));
+	}
+
+	/**
+	 * Aperçu du prochain numéro de document selon le groupe de produits
+	 * @param  string $type receipt|delivery
+	 */
+	public function preview_document_number($type = 'delivery', $group_id = 0) {
+		$type = $type == 'receipt' ? 'receipt' : 'delivery';
+		echo json_encode(['number' => wh_preview_document_number($type, (int) $group_id)]);
+		die;
+	}
+
+	/**
 	 * goods delivery
 	 * @return view
 	 */
@@ -1476,6 +1535,20 @@ class warehouse extends AdminController {
 
 		$this->load->model('clients_model');
 		$this->load->model('taxes_model');
+
+		// Modification d'un BL existant : droit "Modifier" du rôle + BL non validé
+		$edit_id = $this->input->post('id') ? $this->input->post('id') : $id;
+		if ($edit_id != '') {
+			if (!wh_delivery_can('edit')) {
+				access_denied('warehouse_delivery');
+			}
+			$existing_delivery = $this->warehouse_model->get_goods_delivery($edit_id);
+			if ($existing_delivery && $existing_delivery->approval == 1 && !$edit_approval && $this->input->post('edit_approval') != 'true') {
+				set_alert('warning', _l('wh_wf_cannot_edit_validated'));
+				redirect(admin_url('warehouse/manage_delivery/' . $edit_id));
+			}
+		}
+
 		if ($this->input->post()) {
 			$message = '';
 			$data = $this->input->post();
@@ -3317,6 +3390,43 @@ class warehouse extends AdminController {
 	 *
 	 * @return json
 	 */
+	/**
+	 * Rapport d'évaluation des stocks : PDF détaillé (SARL VOILA)
+	 */
+	public function inventory_valuation_report_pdf() {
+		if (!has_permission('warehouse', '', 'view') && !is_admin()) {
+			access_denied('warehouse');
+		}
+
+		$data = [
+			'from_date'    => $this->input->get('from_date') ? $this->input->get('from_date') : _d(date('Y-m-d', strtotime('-7 day'))),
+			'to_date'      => $this->input->get('to_date') ? $this->input->get('to_date') : _d(date('Y-m-d')),
+			'warehouse_id' => (string) $this->input->get('warehouse_id'),
+		];
+
+		$report_data = $this->warehouse_model->get_inventory_valuation_detailed_data($data);
+
+		try {
+			$pdf = $this->warehouse_model->inventory_valuation_report_pdf($report_data);
+		} catch (Exception $e) {
+			echo html_entity_decode($e->getMessage());
+			die;
+		}
+
+		$type = 'D';
+		if ($this->input->get('output_type')) {
+			$type = $this->input->get('output_type');
+		}
+		if ($this->input->get('print')) {
+			$type = 'I';
+		}
+		if (ob_get_length()) {
+			ob_end_clean();
+		}
+
+		$pdf->Output(slug_it(_l('inventory_valuation_report')) . '_' . date('Ymd') . '.pdf', $type);
+	}
+
 	public function get_data_inventory_valuation_report() {
 		if ($this->input->post()) {
 			$data = $this->input->post();
@@ -3668,6 +3778,10 @@ class warehouse extends AdminController {
 
 						switch ($rel_type) {
 							case 'change_item_selling_price':
+							// SARL VOILA : prix de vente des produits finis réservés au rôle Commercial
+							if (function_exists('voila_can_edit_item_price') && !voila_can_edit_item_price($id)) {
+								break;
+							}
 							if ($this->warehouse_model->commodity_udpate_profit_rate($id, $this->input->post('selling_price'), 'selling_percent' )) {
 								$total_updated++;
 								break;
@@ -4833,11 +4947,30 @@ class warehouse extends AdminController {
 	 */
 	public function inventory_setting()
 	{
+		if (!has_permission('warehouse', '', 'edit') && !is_admin() && !has_permission('warehouse', '', 'create')) {
+			access_denied('warehouse');
+		}
+
 		$data = $this->input->post();
 
 		if ($data) {
 
-			$success = $this->warehouse_model->update_inventory_setting($data);
+			// SARL VOILA : numérotation par groupe de produits + options du workflow
+			$group_success = false;
+			if (isset($data['group_numbering'])) {
+				$group_success = wh_save_group_numbering($data['group_numbering']);
+				unset($data['group_numbering']);
+			}
+			foreach (['wh_delivery_confirm_validate_workflow', 'wh_numbering_by_commodity_group', 'wh_group_number_padding'] as $voila_option) {
+				if (isset($data[$voila_option])) {
+					if (update_option($voila_option, (int) $data[$voila_option])) {
+						$group_success = true;
+					}
+					unset($data[$voila_option]);
+				}
+			}
+
+			$success = $this->warehouse_model->update_inventory_setting($data) || $group_success;
 
 			if ($success == true) {
 

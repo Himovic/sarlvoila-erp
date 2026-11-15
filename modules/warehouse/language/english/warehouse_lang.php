@@ -680,9 +680,9 @@ $lang['wh_group_numbering_help'] = 'Each group has its own prefix and counter. T
 $lang['wh_group_number_padding'] = 'Number of digits (0 = no leading zeros, e.g. 4 => 0001)';
 $lang['wh_group_numbering_no_group'] = 'No product group defined (Settings > Product group).';
 $lang['wh_group_receipt_prefix'] = 'Receipt prefix';
-$lang['wh_group_receipt_next'] = 'Next receipt number';
+$lang['wh_group_receipt_next'] = 'Next receipt number (current year)';
 $lang['wh_group_delivery_prefix'] = 'Delivery prefix';
-$lang['wh_group_delivery_next'] = 'Next delivery number';
+$lang['wh_group_delivery_next'] = 'Next delivery number (current year)';
 $lang['wh_group_numbering_example'] = 'Next numbers';
 $lang['wh_group_auto_detect'] = 'Automatic (from items)';
 $lang['wh_group_numbering_form_tooltip'] = 'The final number is assigned on save according to the product group (each group has its own counter).';
@@ -701,3 +701,5 @@ $lang['wh_report_closing_qty'] = 'Closing qty';
 $lang['wh_report_stock_value_purchase'] = 'Stock value (purchase)';
 $lang['wh_report_stock_value_sale'] = 'Stock value (sale)';
 $lang['wh_report_no_data'] = 'No data';
+$lang['wh_number_include_year'] = 'Include the year in the number (e.g. BL-DPE-175/2026) and reset counters to 1 every new year';
+$lang['wh_number_include_year_help'] = 'Applies to receipt and delivery notes (per group and global numbering). The year is the document date\'s year; the first note dated in the next year restarts at 1 (e.g. BL-DPE-1/2027).';

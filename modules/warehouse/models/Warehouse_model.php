@@ -1116,6 +1116,11 @@ class Warehouse_model extends App_Model {
 	 */
 	public function create_goods_code() {
 		
+		// SARL VOILA : format PREFIXE-N/AAAA (compteur remis à 1 chaque année)
+		if (function_exists('wh_number_include_year') && wh_number_include_year()) {
+			return wh_preview_document_number('receipt', 0);
+		}
+
 		$goods_code = get_warehouse_option('inventory_received_number_prefix') . get_warehouse_option('next_inventory_received_mumber');
 		
 		return $goods_code;
@@ -3150,6 +3155,11 @@ class Warehouse_model extends App_Model {
 	 * @return string
 	 */
 	public function create_goods_delivery_code() {
+
+		// SARL VOILA : format PREFIXE-N/AAAA (compteur remis à 1 chaque année)
+		if (function_exists('wh_number_include_year') && wh_number_include_year()) {
+			return wh_preview_document_number('delivery', 0);
+		}
 
 		$goods_code = get_warehouse_option('inventory_delivery_number_prefix') . (get_warehouse_option('next_inventory_delivery_mumber'));
 		

@@ -680,9 +680,9 @@ $lang['wh_group_numbering_help'] = 'Chaque groupe possède son propre préfixe e
 $lang['wh_group_number_padding'] = 'Nombre de chiffres du numéro (0 = sans zéros devant, ex. 4 => 0001)';
 $lang['wh_group_numbering_no_group'] = 'Aucun groupe de produits n\'est défini (Réglages > Groupe de produits).';
 $lang['wh_group_receipt_prefix'] = 'Préfixe réception';
-$lang['wh_group_receipt_next'] = 'Prochain n° réception';
+$lang['wh_group_receipt_next'] = 'Prochain n° réception (année en cours)';
 $lang['wh_group_delivery_prefix'] = 'Préfixe livraison';
-$lang['wh_group_delivery_next'] = 'Prochain n° livraison';
+$lang['wh_group_delivery_next'] = 'Prochain n° livraison (année en cours)';
 $lang['wh_group_numbering_example'] = 'Prochains numéros';
 $lang['wh_group_auto_detect'] = 'Automatique (selon les articles)';
 $lang['wh_group_numbering_form_tooltip'] = 'Le numéro définitif est attribué à l\'enregistrement selon le groupe de produits (compteur propre à chaque groupe).';
@@ -701,3 +701,5 @@ $lang['wh_report_closing_qty'] = 'Stock final';
 $lang['wh_report_stock_value_purchase'] = 'Valeur stock (achat)';
 $lang['wh_report_stock_value_sale'] = 'Valeur stock (vente)';
 $lang['wh_report_no_data'] = 'Aucune donnée';
+$lang['wh_number_include_year'] = 'Inclure l\'année dans le numéro (ex. BL-DPE-175/2026) et remettre les compteurs à 1 chaque nouvelle année';
+$lang['wh_number_include_year_help'] = 'S\'applique aux bons de réception et de livraison (par groupe et numérotation globale). L\'année est celle de la date du bon ; le premier bon daté de l\'année suivante repart à 1 (ex. BL-DPE-1/2027).';

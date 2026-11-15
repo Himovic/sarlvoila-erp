@@ -4961,7 +4961,14 @@ class warehouse extends AdminController {
 				$group_success = wh_save_group_numbering($data['group_numbering']);
 				unset($data['group_numbering']);
 			}
-			foreach (['wh_delivery_confirm_validate_workflow', 'wh_numbering_by_commodity_group', 'wh_group_number_padding'] as $voila_option) {
+			// compteurs globaux saisis : valables pour l'année en cours
+			if (isset($data['next_inventory_received_mumber'])) {
+				update_option('wh_global_receipt_number_year', date('Y'));
+			}
+			if (isset($data['next_inventory_delivery_mumber'])) {
+				update_option('wh_global_delivery_number_year', date('Y'));
+			}
+			foreach (['wh_delivery_confirm_validate_workflow', 'wh_numbering_by_commodity_group', 'wh_group_number_padding', 'wh_number_include_year'] as $voila_option) {
 				if (isset($data[$voila_option])) {
 					if (update_option($voila_option, (int) $data[$voila_option])) {
 						$group_success = true;

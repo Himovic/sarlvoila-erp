@@ -9,7 +9,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
  *  - Numérotation des bons de réception / livraison par groupe de produits
  */
 
-define('WH_VOILA_SCHEMA_VERSION', '1.0.2');
+define('WH_VOILA_SCHEMA_VERSION', '1.0.3');
 define('WH_VOILA_DELIVERY_FEATURE', 'warehouse_delivery');
 
 /**
@@ -59,11 +59,22 @@ function wh_voila_ensure_schema($force = false)
         ) ENGINE=InnoDB DEFAULT CHARSET=" . $CI->db->char_set . ';');
     }
 
+    // Année de référence des compteurs (remise à 1 chaque nouvelle année)
+    foreach (['receipt_year', 'delivery_year'] as $column) {
+        if (!$CI->db->field_exists($column, db_prefix() . 'wh_group_numbering')) {
+            $CI->db->query('ALTER TABLE `' . db_prefix() . 'wh_group_numbering` ADD COLUMN `' . $column . '` INT(11) NULL;');
+        }
+    }
+
     // Workflow Confirmer / Valider activé par défaut
     add_option('wh_delivery_confirm_validate_workflow', 1, 1);
     // Numérotation par groupe de produits activée par défaut
     add_option('wh_numbering_by_commodity_group', 1, 1);
     add_option('wh_group_number_padding', 0, 1);
+    // Numéro au format PREFIXE-N/AAAA, compteur remis à 1 chaque année
+    add_option('wh_number_include_year', 1, 1);
+    add_option('wh_global_receipt_number_year', '', 1);
+    add_option('wh_global_delivery_number_year', '', 1);
 
     update_option('wh_voila_schema_version', WH_VOILA_SCHEMA_VERSION);
 }
@@ -245,7 +256,7 @@ function wh_numbering_by_group_enabled()
 function wh_get_group_numbering_list()
 {
     $CI = &get_instance();
-    $CI->db->select(db_prefix() . 'items_groups.id as group_id, ' . db_prefix() . 'items_groups.name as group_name, ' . db_prefix() . 'items_groups.commodity_group_code, n.receipt_prefix, n.receipt_next_number, n.delivery_prefix, n.delivery_next_number');
+    $CI->db->select(db_prefix() . 'items_groups.id as group_id, ' . db_prefix() . 'items_groups.name as group_name, ' . db_prefix() . 'items_groups.commodity_group_code, n.receipt_prefix, n.receipt_next_number, n.receipt_year, n.delivery_prefix, n.delivery_next_number, n.delivery_year');
     $CI->db->from(db_prefix() . 'items_groups');
     $CI->db->join(db_prefix() . 'wh_group_numbering as n', 'n.group_id = ' . db_prefix() . 'items_groups.id', 'left');
     $CI->db->order_by(db_prefix() . 'items_groups.name', 'asc');
@@ -261,6 +272,9 @@ function wh_get_group_numbering_list()
             $row['delivery_prefix']      = $defaults['delivery_prefix'];
             $row['delivery_next_number'] = 1;
         }
+        // nouvel exercice : le compteur repart à 1
+        $row['receipt_next_number']  = wh_effective_next_number($row['receipt_next_number'], $row['receipt_year'] ?? null, date('Y'));
+        $row['delivery_next_number'] = wh_effective_next_number($row['delivery_next_number'], $row['delivery_year'] ?? null, date('Y'));
     }
 
     return $rows;
@@ -331,6 +345,11 @@ function wh_save_group_numbering($settings)
             'delivery_prefix'      => isset($values['delivery_prefix']) ? trim($values['delivery_prefix']) : '',
             'delivery_next_number' => max(1, (int) ($values['delivery_next_number'] ?? 1)),
         ];
+        if (wh_number_include_year()) {
+            // les compteurs saisis s'appliquent à l'année en cours
+            $row['receipt_year']  = (int) date('Y');
+            $row['delivery_year'] = (int) date('Y');
+        }
 
         $CI->db->where('group_id', $group_id);
         $exists = $CI->db->get(db_prefix() . 'wh_group_numbering')->row();
@@ -406,14 +425,104 @@ function wh_detect_document_group($type, $document_id)
 /**
  * Formate le numéro : préfixe + numéro (avec bourrage de zéros optionnel)
  */
-function wh_format_group_number($prefix, $number)
+function wh_format_group_number($prefix, $number, $year = null)
 {
     $padding = (int) get_option('wh_group_number_padding');
     if ($padding > 0) {
         $number = str_pad((string) $number, $padding, '0', STR_PAD_LEFT);
     }
 
-    return $prefix . $number;
+    $code = $prefix . $number;
+    if (wh_number_include_year()) {
+        $code .= '/' . ($year ? (int) $year : date('Y'));
+    }
+
+    return $code;
+}
+
+/**
+ * Numéro au format PREFIXE-N/AAAA avec remise à 1 chaque année ?
+ */
+function wh_number_include_year()
+{
+    return (int) get_option('wh_number_include_year') === 1;
+}
+
+/**
+ * Prochain numéro effectif pour une année donnée :
+ * le compteur enregistré n'est valable que pour son année, il repart à 1 l'année suivante.
+ */
+function wh_effective_next_number($stored_next, $stored_year, $year)
+{
+    if (!wh_number_include_year()) {
+        return max(1, (int) $stored_next);
+    }
+    if ($stored_year === null || $stored_year === '' || (int) $stored_year === (int) $year) {
+        return max(1, (int) $stored_next);
+    }
+
+    return 1;
+}
+
+/**
+ * Année d'un document (date du bon), à défaut l'année en cours
+ */
+function wh_document_year($table, $document_id)
+{
+    $CI = &get_instance();
+    $CI->db->select('date_add');
+    $CI->db->where('id', $document_id);
+    $row = $CI->db->get($table)->row();
+    if ($row && !empty($row->date_add) && strtotime($row->date_add)) {
+        return (int) date('Y', strtotime($row->date_add));
+    }
+
+    return (int) date('Y');
+}
+
+/**
+ * Plus grand numéro déjà attribué pour un préfixe et une année (ex. "XK-PF-" et 2026 => 175)
+ */
+function wh_max_number_for_year($table, $code_column, $prefix, $year)
+{
+    $CI     = &get_instance();
+    $suffix = '/' . (int) $year;
+    $CI->db->select($code_column);
+    $CI->db->like($code_column, $prefix, 'after');
+    $CI->db->like($code_column, $suffix, 'before');
+    $max = 0;
+    foreach ($CI->db->get($table)->result_array() as $row) {
+        $middle = substr($row[$code_column], strlen($prefix), -strlen($suffix));
+        if ($middle !== '' && ctype_digit($middle)) {
+            $max = max($max, (int) $middle);
+        }
+    }
+
+    return $max;
+}
+
+/**
+ * Calcule le numéro suivant pour l'année du document et indique s'il faut avancer le compteur enregistré.
+ * @return array [numéro, avancer_le_compteur (bool)]
+ */
+function wh_next_number_for_year($stored_next, $stored_year, $year, $table, $code_column, $prefix)
+{
+    if (!wh_number_include_year()) {
+        return [max(1, (int) $stored_next), true];
+    }
+
+    $current = ($stored_year === null || $stored_year === '') ? (int) date('Y') : (int) $stored_year;
+
+    if ((int) $year === $current) {
+        return [max(1, (int) $stored_next), true];
+    }
+    if ((int) $year > $current) {
+        // nouvelle année : on repart à 1
+        return [1, true];
+    }
+
+    // document antidaté sur une année close : suite des numéros de cette année, compteur courant inchangé
+    return [wh_max_number_for_year($table, $code_column, $prefix, $year) + 1, false];
 }
 
 /**
@@ -453,18 +562,28 @@ function wh_assign_document_number($type, $document_id, $group_id = 0)
         $numbering = wh_get_group_numbering_row($group_id);
     }
 
+    $year     = wh_document_year($table, $document_id);
+    $year_col = $type == 'receipt' ? 'receipt_year' : 'delivery_year';
+
     if ($numbering) {
-        $next = max(1, (int) $numbering->{$next_col});
-        $code = wh_format_group_number($numbering->{$prefix_col}, $next);
+        $prefix = $numbering->{$prefix_col};
+        list($next, $advance) = wh_next_number_for_year($numbering->{$next_col}, $numbering->{$year_col} ?? null, $year, $table, $code_column, $prefix);
+        $code = wh_format_group_number($prefix, $next, $year);
 
         // Garantit l'unicité du numéro
         while (wh_document_code_exists($table, $code_column, $code, $document_id)) {
             $next++;
-            $code = wh_format_group_number($numbering->{$prefix_col}, $next);
+            $code = wh_format_group_number($prefix, $next, $year);
         }
 
-        $CI->db->where('id', $numbering->id);
-        $CI->db->update(db_prefix() . 'wh_group_numbering', [$next_col => $next + 1]);
+        if ($advance) {
+            $update = [$next_col => $next + 1];
+            if (wh_number_include_year()) {
+                $update[$year_col] = $year;
+            }
+            $CI->db->where('id', $numbering->id);
+            $CI->db->update(db_prefix() . 'wh_group_numbering', $update);
+        }
 
         $CI->db->where('id', $document_id);
         $CI->db->update($table, [$code_column => $code, 'commodity_group_id' => $group_id]);
@@ -472,16 +591,38 @@ function wh_assign_document_number($type, $document_id, $group_id = 0)
         return $code;
     }
 
-    // Numérotation globale (comportement d'origine)
-    $CI->db->where('id', $document_id);
-    $document = $CI->db->get($table)->row();
-    $code     = $document ? $document->{$code_column} : '';
-
+    // Numérotation globale
     $CI->db->where('id', $document_id);
     $CI->db->update($table, ['commodity_group_id' => $group_id > 0 ? $group_id : null]);
 
-    $CI->db->where('name', $global_next);
-    $CI->db->update(db_prefix() . 'options', ['value' => (int) get_warehouse_option($global_next) + 1]);
+    if (!wh_number_include_year()) {
+        // comportement d'origine : numéro attribué à l'insertion, compteur + 1
+        $CI->db->where('id', $document_id);
+        $document = $CI->db->get($table)->row();
+        $code     = $document ? $document->{$code_column} : '';
+
+        update_option($global_next, (int) get_warehouse_option($global_next) + 1);
+
+        return $code;
+    }
+
+    $prefix      = $type == 'receipt' ? get_warehouse_option('inventory_received_number_prefix') : get_warehouse_option('inventory_delivery_number_prefix');
+    $year_option = $type == 'receipt' ? 'wh_global_receipt_number_year' : 'wh_global_delivery_number_year';
+
+    list($next, $advance) = wh_next_number_for_year(get_warehouse_option($global_next), get_option($year_option), $year, $table, $code_column, $prefix);
+    $code = wh_format_group_number($prefix, $next, $year);
+    while (wh_document_code_exists($table, $code_column, $code, $document_id)) {
+        $next++;
+        $code = wh_format_group_number($prefix, $next, $year);
+    }
+
+    if ($advance) {
+        update_option($global_next, $next + 1);
+        update_option($year_option, $year);
+    }
+
+    $CI->db->where('id', $document_id);
+    $CI->db->update($table, [$code_column => $code]);
 
     return $code;
 }
@@ -501,22 +642,31 @@ function wh_document_code_exists($table, $code_column, $code, $exclude_id)
 function wh_preview_document_number($type, $group_id = 0)
 {
     $group_id = (int) $group_id;
+    $year     = (int) date('Y');
     if (wh_numbering_by_group_enabled() && $group_id > 0) {
         $numbering = wh_get_group_numbering_row($group_id);
         if ($numbering) {
             if ($type == 'receipt') {
-                return wh_format_group_number($numbering->receipt_prefix, $numbering->receipt_next_number);
+                return wh_format_group_number($numbering->receipt_prefix, wh_effective_next_number($numbering->receipt_next_number, $numbering->receipt_year ?? null, $year), $year);
             }
 
-            return wh_format_group_number($numbering->delivery_prefix, $numbering->delivery_next_number);
+            return wh_format_group_number($numbering->delivery_prefix, wh_effective_next_number($numbering->delivery_next_number, $numbering->delivery_year ?? null, $year), $year);
         }
     }
 
     if ($type == 'receipt') {
-        return get_warehouse_option('inventory_received_number_prefix') . get_warehouse_option('next_inventory_received_mumber');
+        $next = wh_effective_next_number(get_warehouse_option('next_inventory_received_mumber'), get_option('wh_global_receipt_number_year'), $year);
+
+        return wh_number_include_year()
+            ? wh_format_group_number(get_warehouse_option('inventory_received_number_prefix'), $next, $year)
+            : get_warehouse_option('inventory_received_number_prefix') . get_warehouse_option('next_inventory_received_mumber');
     }
 
-    return get_warehouse_option('inventory_delivery_number_prefix') . get_warehouse_option('next_inventory_delivery_mumber');
+    $next = wh_effective_next_number(get_warehouse_option('next_inventory_delivery_mumber'), get_option('wh_global_delivery_number_year'), $year);
+
+    return wh_number_include_year()
+        ? wh_format_group_number(get_warehouse_option('inventory_delivery_number_prefix'), $next, $year)
+        : get_warehouse_option('inventory_delivery_number_prefix') . get_warehouse_option('next_inventory_delivery_mumber');
 }
 
 /**

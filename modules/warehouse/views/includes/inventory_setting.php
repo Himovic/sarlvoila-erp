@@ -19,7 +19,7 @@
   <label><?php echo _l('next_inventory_received_mumber'); ?></label>
 <i class="fa fa-question-circle i_tooltip" data-toggle="tooltip" title="" data-original-title="<?php echo _l('next_inventory_received_mumber_tooltip'); ?>"></i>
   <div  class="form-group" app-field-wrapper="next_inventory_received_mumber">
-    <input type="number" min="0" id="next_inventory_received_mumber" name="next_inventory_received_mumber" class="form-control" value="<?php echo get_warehouse_option('next_inventory_received_mumber'); ?>">
+    <input type="number" min="0" id="next_inventory_received_mumber" name="next_inventory_received_mumber" class="form-control" value="<?php echo wh_effective_next_number(get_warehouse_option('next_inventory_received_mumber'), get_option('wh_global_receipt_number_year'), date('Y')); ?>">
   </div>
 
 </div>
@@ -43,7 +43,7 @@
 <i class="fa fa-question-circle i_tooltip" data-toggle="tooltip" title="" data-original-title="<?php echo _l('next_delivery_received_mumber_tooltip'); ?>"></i>
 
   <div  class="form-group" app-field-wrapper="next_inventory_delivery_mumber">
-    <input type="number" min="0" id="next_inventory_delivery_mumber" name="next_inventory_delivery_mumber" class="form-control" value="<?php echo get_warehouse_option('next_inventory_delivery_mumber'); ?>"></div>
+    <input type="number" min="0" id="next_inventory_delivery_mumber" name="next_inventory_delivery_mumber" class="form-control" value="<?php echo wh_effective_next_number(get_warehouse_option('next_inventory_delivery_mumber'), get_option('wh_global_delivery_number_year'), date('Y')); ?>"></div>
 </div>
 
 
@@ -74,6 +74,13 @@
   <label for="wh_numbering_by_commodity_group"><?php echo _l('wh_group_numbering_enable'); ?></label>
 </div>
 <p class="text-muted"><?php echo _l('wh_group_numbering_help'); ?></p>
+
+<input type="hidden" name="wh_number_include_year" value="0">
+<div class="checkbox checkbox-primary">
+  <input type="checkbox" id="wh_number_include_year" name="wh_number_include_year" value="1" <?php if(get_option('wh_number_include_year') == 1){ echo 'checked'; } ?>>
+  <label for="wh_number_include_year"><?php echo _l('wh_number_include_year'); ?></label>
+</div>
+<p class="text-muted"><?php echo _l('wh_number_include_year_help'); ?></p>
 
 <div class="form-group" app-field-wrapper="wh_group_number_padding">
   <label for="wh_group_number_padding"><?php echo _l('wh_group_number_padding'); ?></label>

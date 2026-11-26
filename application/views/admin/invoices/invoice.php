@@ -7,11 +7,17 @@
             <?php if (isset($invoice)) {
                 echo form_hidden('isedit');
             } ?>
+            <?php if (isset($document_type) && function_exists('voila_doc_type_supported') && voila_doc_type_supported()) {
+                echo form_hidden('document_type', $document_type);
+            } ?>
             <div class="col-md-12">
                 <h4 class="tw-mt-0 tw-font-bold tw-text-lg tw-text-neutral-700 tw-flex tw-items-center tw-space-x-2">
                     <span>
-                        <?= e(isset($invoice) ? format_invoice_number($invoice) : _l('create_new_invoice')); ?>
+                        <?= e(isset($invoice) ? format_invoice_number($invoice) : (isset($document_type) && $document_type == 'bl' ? _l('voila_create_bl_invoice') : _l('create_new_invoice'))); ?>
                     </span>
+                    <?php if (isset($document_type) && $document_type == 'bl') { ?>
+                    <span class="label label-info"><?= _l('voila_bl_invoice'); ?></span>
+                    <?php } ?>
                     <?= isset($invoice) ? format_invoice_status($invoice->status) : ''; ?>
                 </h4>
                 <?php $this->load->view('admin/invoices/invoice_template'); ?>

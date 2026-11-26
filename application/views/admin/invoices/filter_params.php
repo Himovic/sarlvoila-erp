@@ -24,5 +24,7 @@ echo form_hidden('not_sent', $this->input->get('filter'));
 echo form_hidden('not_have_payment');
 echo form_hidden('recurring');
 echo form_hidden('project_id');
+// SARL VOILA : facture / facture BL
+echo form_hidden('document_type', isset($document_type) ? $document_type : '');
 ?>
 </div>

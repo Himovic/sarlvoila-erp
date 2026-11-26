@@ -27,3 +27,23 @@
     "use strict";
     $('#print_report').submit(); 
   }
+
+  // PDF détaillé du rapport d'évaluation des stocks (SARL VOILA)
+  function inventory_valuation_report_pdf(output_type) {
+    "use strict";
+    var warehouses = $('select[id="warehouse_filter"]').val();
+    var params = {
+      from_date: $('input[name="from_date"]').val(),
+      to_date: $('input[name="to_date"]').val(),
+      warehouse_id: warehouses ? warehouses.join(',') : ''
+    };
+    if (output_type) {
+      params.output_type = output_type;
+    }
+    var url = admin_url + 'warehouse/inventory_valuation_report_pdf?' + $.param(params);
+    if (output_type === 'I') {
+      window.open(url, '_blank');
+    } else {
+      window.location.href = url;
+    }
+  }

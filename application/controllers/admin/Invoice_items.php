@@ -219,6 +219,29 @@ class Invoice_items extends AdminController
                 $item->custom_fields[] = $custom_field;
             }
 
+            // SARL VOILA : prix de vente facturation / BL et confidentialité des prix des produits finis
+            if (function_exists('voila_can_view_item_price')) {
+                $item->rate_invoice = $item->rate;
+                if (!property_exists($item, 'rate_bl')) {
+                    $item->rate_bl = null;
+                }
+                if ($this->input->get('document_type') == 'bl' && $item->rate_bl !== null && $item->rate_bl !== '') {
+                    $item->rate = $item->rate_bl;
+                }
+                $item->voila_price_visible  = voila_can_view_item_price($item);
+                $item->voila_price_editable = voila_can_edit_item_price($item);
+                if (!$item->voila_price_visible) {
+                    $item->rate         = 0;
+                    $item->rate_invoice = null;
+                    $item->rate_bl      = null;
+                    foreach (array_keys(get_object_vars($item)) as $column) {
+                        if (strpos($column, 'rate_currency_') === 0) {
+                            $item->{$column} = null;
+                        }
+                    }
+                }
+            }
+
             echo json_encode($item);
         }
     }

@@ -4,10 +4,14 @@
 <div class="col-md-12 no-padding">
    <div class="panel_s">
       <div class="panel-body">
-         <?php if($goods_delivery->approval == 0){ ?>
+         <?php if(wh_delivery_workflow_enabled() && wh_delivery_wf_status($goods_delivery) == 'draft'){ ?>
+           <div class="ribbon warning"><span><?php echo _l('wh_wf_status_draft'); ?></span></div>
+         <?php }elseif(wh_delivery_workflow_enabled() && wh_delivery_wf_status($goods_delivery) == 'confirmed'){ ?>
+           <div class="ribbon info"><span><?php echo _l('wh_wf_status_confirmed'); ?></span></div>
+         <?php }elseif($goods_delivery->approval == 0){ ?>
            <div class="ribbon info"><span><?php echo _l('not_yet_approve'); ?></span></div>
        <?php }elseif($goods_delivery->approval == 1){ ?>
-         <div class="ribbon success"><span><?php echo _l('approved'); ?></span></div>
+         <div class="ribbon success"><span><?php echo wh_delivery_workflow_enabled() ? _l('wh_wf_status_validated') : _l('approved'); ?></span></div>
        <?php }elseif($goods_delivery->approval == -1){ ?>  
          <div class="ribbon danger"><span><?php echo _l('reject'); ?></span></div>
        <?php } ?>
@@ -70,6 +74,10 @@
 
                   </div>
                </div>
+
+               <div class="row"><div class="col-md-12">
+                 <?php $this->load->view('warehouse/manage_goods_delivery/wf_actions', ['goods_delivery' => $goods_delivery, 'wf_redirect' => '']); ?>
+               </div></div>
 
                <div id="estimate-preview">
 
@@ -409,7 +417,7 @@
                        <div class="pull-right">
                    
                   <?php 
-                  if($goods_delivery->approval != 1 && ($check_approve_status == false ))
+                  if($goods_delivery->approval != 1 && ($check_approve_status == false ) && !wh_delivery_workflow_enabled())
 
                     { ?>
                   <?php if($check_appr && $check_appr != false){ ?>

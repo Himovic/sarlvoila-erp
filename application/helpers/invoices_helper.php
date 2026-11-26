@@ -419,9 +419,20 @@ function update_invoice_status($id, $force_update = false, $prevent_logging = fa
 function is_last_invoice($id)
 {
     $CI = &get_instance();
+    // SARL VOILA : dernière facture du même type de document (facture / facture BL).
+    // Le type est lu AVANT de construire la requête : voila_get_invoice_document_type()
+    // exécute sa propre requête et la fusionnerait sinon avec celle-ci (erreur SQL).
+    $document_type = null;
+    if (function_exists('voila_doc_type_supported') && voila_doc_type_supported()) {
+        $document_type = voila_get_invoice_document_type($id);
+    }
     $CI->db->select('id')->from(db_prefix() . 'invoices')->order_by('id', 'desc')->limit(1);
+    if ($document_type !== null) {
+        $CI->db->where('document_type', $document_type);
+    }
     $query           = $CI->db->get();
-    $last_invoice_id = $query->row()->id;
+    $row             = $query->row();
+    $last_invoice_id = $row ? $row->id : null;
     if ($last_invoice_id == $id) {
         return true;
     }

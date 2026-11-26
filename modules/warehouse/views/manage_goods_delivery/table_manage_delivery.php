@@ -45,7 +45,7 @@ if($this->ci->input->post('invoice_id')){
 }
 
 
-$result = data_tables_init($aColumns, $sIndexColumn, $sTable, $join, $where, ['id','date_add','date_c','goods_delivery_code','total_money', 'type_of_delivery']);
+$result = data_tables_init($aColumns, $sIndexColumn, $sTable, $join, $where, ['id','date_add','date_c','goods_delivery_code','total_money', 'type_of_delivery', 'wf_confirmed']);
 
 $output  = $result['output'];
 $rResult = $result['rResult'];
@@ -103,13 +103,24 @@ foreach ($rResult as $aRow) {
             $name .= '<div class="row-options">';
 
             $name .= '<a href="' . admin_url('warehouse/edit_delivery/' . $aRow['id'] ).'" >' . _l('view') . '</a>';
-            
-            if((has_permission('warehouse', '', 'edit') || is_admin()) && ($aRow['approval'] == 0)){
+
+            $wf_status = wh_delivery_wf_status($aRow);
+
+            if(wh_delivery_can('edit') && ($aRow['approval'] == 0)){
                 $name .= ' | <a href="' . admin_url('warehouse/goods_delivery/' . $aRow['id'] ).'" >' . _l('edit') . '</a>';
             }
 
-            if((has_permission('warehouse', '', 'edit') || is_admin()) && ($aRow['approval'] == 1)){
-                $name .= ' | <a href="' . admin_url('warehouse/goods_delivery/' . $aRow['id'] ).'/true" >' . _l('edit') . '</a>';
+            if(wh_delivery_can('edit') && ($aRow['approval'] == 1)){
+                $name .= ' | <a href="' . admin_url('warehouse/goods_delivery/' . $aRow['id'] ).'/true" >' . _l('wh_edit_note_after_validation') . '</a>';
+            }
+
+            if(wh_delivery_workflow_enabled()){
+                if($wf_status == 'draft' && wh_delivery_can('confirm')){
+                    $name .= ' | <a href="' . admin_url('warehouse/confirm_delivery/' . $aRow['id'] ).'" class="text-info _delete">' . _l('wh_wf_action_confirm') . '</a>';
+                }
+                if($wf_status == 'confirmed' && wh_delivery_can('validate')){
+                    $name .= ' | <a href="' . admin_url('warehouse/validate_delivery/' . $aRow['id'] ).'" class="text-success _delete">' . _l('wh_wf_action_validate') . '</a>';
+                }
             }
 
 
@@ -132,6 +143,10 @@ foreach ($rResult as $aRow) {
             $_data =    $aRow['to_'];
         }elseif($aColumns[$i] == 'address') {
             $_data = $aRow['address'];
+        }elseif($aColumns[$i] == 'approval' && wh_delivery_workflow_enabled()) {
+
+             $_data = wh_delivery_wf_status_html($aRow);
+
         }elseif($aColumns[$i] == 'approval') {
              
              if($aRow['approval'] == 1){

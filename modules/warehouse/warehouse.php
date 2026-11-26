@@ -162,6 +162,8 @@ function warehouse_module_activation_hook()
 {
     $CI = &get_instance();
     require_once(__DIR__ . '/install.php');
+    require_once(__DIR__ . '/helpers/wh_voila_helper.php');
+    wh_voila_ensure_schema(true);
 }
 
 /**
@@ -172,6 +174,11 @@ register_language_files(WAREHOUSE_MODULE_NAME, [WAREHOUSE_MODULE_NAME]);
 
 $CI = & get_instance();
 $CI->load->helper(WAREHOUSE_MODULE_NAME . '/warehouse');
+$CI->load->helper(WAREHOUSE_MODULE_NAME . '/wh_voila');
+
+// Personnalisations SARL VOILA : schéma, permissions BL (modifier / confirmer / valider)
+hooks()->add_action('admin_init', 'wh_voila_ensure_schema', 1);
+hooks()->add_action('admin_init', 'wh_voila_register_permissions');
 
 /**
  * Init goals module menu items in setup in admin_init hook

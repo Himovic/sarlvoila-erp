@@ -36,6 +36,12 @@ class Invoices extends AdminController
         $data['invoices_sale_agents'] = $this->invoices_model->get_sale_agents();
         $data['invoices_statuses']    = $this->invoices_model->get_statuses();
         $data['invoices_table'] = App_table::find('invoices');
+
+        // SARL VOILA : liste des factures ou des factures BL
+        $data['document_type'] = function_exists('voila_requested_document_type') && voila_doc_type_supported() ? voila_requested_document_type() : '';
+        if ($data['document_type'] == 'bl') {
+            $data['title'] = _l('voila_bl_invoices');
+        }
         
         $this->load->view('admin/invoices/manage', $data);
     }
@@ -152,11 +158,17 @@ class Invoices extends AdminController
             }
         }
 
-        if (total_rows('invoices', [
+        $where = [
             'YEAR(date)' => date('Y', strtotime(to_sql_date($date))),
             'number' => $number,
             'status !=' => Invoices_model::STATUS_DRAFT,
-        ]) > 0) {
+        ];
+        // SARL VOILA : numérotation propre aux factures BL
+        if (function_exists('voila_doc_type_supported') && voila_doc_type_supported()) {
+            $where['document_type'] = voila_requested_document_type();
+        }
+
+        if (total_rows('invoices', $where) > 0) {
             echo 'false';
         } else {
             echo 'true';
@@ -306,23 +318,31 @@ class Invoices extends AdminController
                     access_denied('invoices');
                 }
 
+                // SARL VOILA : facture ou facture BL
+                $voila_doc_type = function_exists('voila_doc_type_supported') && voila_doc_type_supported() ? voila_normalize_document_type($invoice_data['document_type'] ?? 'invoice') : '';
+                $voila_type_qs  = $voila_doc_type == 'bl' ? '?document_type=bl' : '';
+
                 if (hooks()->apply_filters('validate_invoice_number', true)) {
                     $number = ltrim($invoice_data['number'], '0');
-                    if (total_rows('invoices', [
+                    $where  = [
                         'YEAR(date)' => (int) date('Y', strtotime(to_sql_date($invoice_data['date']))),
                         'number'     => $number,
                         'status !='  => Invoices_model::STATUS_DRAFT,
-                    ])) {
+                    ];
+                    if ($voila_doc_type != '') {
+                        $where['document_type'] = $voila_doc_type;
+                    }
+                    if (total_rows('invoices', $where)) {
                         set_alert('warning', _l('invoice_number_exists'));
 
-                        redirect(admin_url('invoices/invoice'));
+                        redirect(admin_url('invoices/invoice' . $voila_type_qs));
                     }
                 }
 
                 $id = $this->invoices_model->add($invoice_data);
                 if ($id) {
-                    set_alert('success', _l('added_successfully', _l('invoice')));
-                    $redUrl = admin_url('invoices/list_invoices/' . $id);
+                    set_alert('success', _l('added_successfully', $voila_doc_type == 'bl' ? _l('voila_bl_invoice') : _l('invoice')));
+                    $redUrl = admin_url('invoices/list_invoices/' . $id . $voila_type_qs);
 
                     if (isset($invoice_data['save_and_record_payment'])) {
                         $this->session->set_userdata('record_payment', true);
@@ -338,14 +358,22 @@ class Invoices extends AdminController
                 }
 
                 // If number not set, is draft
+                // SARL VOILA : facture ou facture BL
+                $voila_doc_type = function_exists('voila_doc_type_supported') && voila_doc_type_supported() ? voila_get_invoice_document_type($id) : '';
+                $voila_type_qs  = $voila_doc_type == 'bl' ? '?document_type=bl' : '';
+
                 if (hooks()->apply_filters('validate_invoice_number', true) && isset($invoice_data['number'])) {
                     $number = trim(ltrim($invoice_data['number'], '0'));
-                    if (total_rows('invoices', [
+                    $where  = [
                         'YEAR(date)' => (int) date('Y', strtotime(to_sql_date($invoice_data['date']))),
                         'number'     => $number,
                         'status !='  => Invoices_model::STATUS_DRAFT,
                         'id !='      => $id,
-                    ])) {
+                    ];
+                    if ($voila_doc_type != '') {
+                        $where['document_type'] = $voila_doc_type;
+                    }
+                    if (total_rows('invoices', $where)) {
                         set_alert('warning', _l('invoice_number_exists'));
 
                         redirect(admin_url('invoices/invoice/' . $id));
@@ -353,14 +381,19 @@ class Invoices extends AdminController
                 }
                 $success = $this->invoices_model->update($invoice_data, $id);
                 if ($success) {
-                    set_alert('success', _l('updated_successfully', _l('invoice')));
+                    set_alert('success', _l('updated_successfully', $voila_doc_type == 'bl' ? _l('voila_bl_invoice') : _l('invoice')));
                 }
 
-                redirect(admin_url('invoices/list_invoices/' . $id));
+                redirect(admin_url('invoices/list_invoices/' . $id . $voila_type_qs));
             }
         }
+        // SARL VOILA : type de document du formulaire
+        $data['document_type'] = function_exists('voila_doc_type_supported') && voila_doc_type_supported()
+            ? ($id == '' ? voila_requested_document_type() : voila_get_invoice_document_type($id))
+            : 'invoice';
+
         if ($id == '') {
-            $title                  = _l('create_new_invoice');
+            $title                  = $data['document_type'] == 'bl' ? _l('voila_create_bl_invoice') : _l('create_new_invoice');
             $data['billable_tasks'] = [];
         } else {
             $invoice = $this->invoices_model->get($id);
@@ -376,7 +409,7 @@ class Invoices extends AdminController
             $data['edit']           = true;
             $data['billable_tasks'] = $this->tasks_model->get_billable_tasks($invoice->clientid, !empty($invoice->project_id) ? $invoice->project_id : '');
 
-            $title = _l('edit', _l('invoice')) . ' - ' . format_invoice_number($invoice->id);
+            $title = _l('edit', $data['document_type'] == 'bl' ? _l('voila_bl_invoice') : _l('invoice')) . ' - ' . format_invoice_number($invoice->id);
         }
 
         if ($this->input->get('customer_id')) {

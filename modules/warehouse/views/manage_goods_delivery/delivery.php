@@ -1,5 +1,18 @@
 <?php defined('BASEPATH') or exit('No direct script access allowed'); ?>
 <?php init_head(); ?>
+<style>
+  /* Champ Quantité agrandi (réception / livraison) */
+  .invoice-items-table th.wh-qty-col { min-width: 150px; }
+  .invoice-items-table td.quantities { min-width: 150px; }
+  .invoice-items-table td.quantities input[type="number"] {
+    min-width: 140px;
+    width: 100%;
+    height: 38px;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: right;
+  }
+</style>
 
   
   <div id="wrapper">
@@ -39,6 +52,19 @@
                         <div class="col-md-6">
                           <?php $goods_delivery_code = isset($goods_delivery)? $goods_delivery->goods_delivery_code: (isset($goods_code) ? $goods_code : '');?>
                           <?php echo render_input('goods_delivery_code', 'document_number',$goods_delivery_code,'',array('disabled' => 'true')) ?>
+                          <?php if(wh_numbering_by_group_enabled()){ ?>
+                            <?php $selected_group = isset($goods_delivery) ? $goods_delivery->commodity_group_id : ''; ?>
+                            <div class="form-group">
+                              <label for="commodity_group_id"><?php echo _l('commodity_group'); ?></label>
+                              <i class="fa fa-question-circle" data-toggle="tooltip" data-title="<?php echo _l('wh_group_numbering_form_tooltip'); ?>"></i>
+                              <select name="commodity_group_id" id="commodity_group_id" class="selectpicker" data-width="100%" data-live-search="true" data-preview-type="delivery" <?php if(isset($goods_delivery)){ echo 'disabled'; } ?>>
+                                <option value=""><?php echo _l('wh_group_auto_detect'); ?></option>
+                                <?php foreach(wh_get_commodity_groups_for_select() as $group){ ?>
+                                  <option value="<?php echo $group['id']; ?>" <?php if($selected_group == $group['id']){ echo 'selected'; } ?>><?php echo html_escape($group['name']); ?></option>
+                                <?php } ?>
+                              </select>
+                            </div>
+                          <?php } ?>
                         </div>
 
                         <div class="col-md-3">
@@ -338,10 +364,10 @@
                           <thead>
                             <tr>
                               <th></th>
-                              <th width="20%" align="left"><i class="fa fa-exclamation-circle" aria-hidden="true" data-toggle="tooltip" data-title="<?php echo _l('item_description_new_lines_notice'); ?>"></i> <?php echo _l('invoice_table_item_heading'); ?></th>
-                              <th width="15%" align="left"><?php echo _l('warehouse_name'); ?></th>
+                              <th width="18%" align="left"><i class="fa fa-exclamation-circle" aria-hidden="true" data-toggle="tooltip" data-title="<?php echo _l('item_description_new_lines_notice'); ?>"></i> <?php echo _l('invoice_table_item_heading'); ?></th>
+                              <th width="13%" align="left"><?php echo _l('warehouse_name'); ?></th>
                               <th width="10%" align="right" class="available_quantity"><?php echo _l('available_quantity'); ?></th>
-                              <th width="10%" align="right" class="qty"><?php echo _l('quantity'); ?></th>
+                              <th width="16%" align="right" class="qty wh-qty-col"><?php echo _l('quantity'); ?></th>
                               <th width="10%" align="right"><?php echo _l('rate'); ?></th>
                               <th width="12%" align="right"><?php echo _l('invoice_table_tax_heading'); ?></th>
                               <th width="10%" align="right"><?php echo _l('subtotal'); ?></th>
@@ -398,7 +424,7 @@
                         <div class="btn-bottom-toolbar text-right">
                           <a href="<?php echo admin_url('warehouse/manage_delivery'); ?>"class="btn btn-default text-right mright5"><?php echo _l('close'); ?></a>
 
-                          <?php if(wh_check_approval_setting('2') != false) { ?>
+                          <?php if(wh_check_approval_setting('2') != false && !wh_delivery_workflow_enabled()) { ?>
                             <?php if(isset($goods_delivery) && $goods_delivery->approval != 1){ ?>
                               <a href="javascript:void(0)"class="btn btn-info pull-right mright5 add_goods_delivery_send" ><?php echo _l('save_send_request'); ?></a>
                             <?php }elseif(!isset($goods_delivery)){ ?>
@@ -406,12 +432,12 @@
                             <?php } ?>
                           <?php } ?>
 
-                          <?php if (is_admin() || has_permission('warehouse', '', 'edit') || has_permission('warehouse', '', 'create')) { ?>
-                            <?php if(isset($goods_delivery) && $goods_delivery->approval == 0){ ?>
-                              <a href="javascript:void(0)"class="btn btn-info pull-right mright5 add_goods_delivery" ><?php echo _l('save'); ?></a>
-                            <?php }elseif(!isset($goods_delivery)){ ?>
+                          <?php if(isset($goods_delivery)){ ?>
+                            <?php if(wh_delivery_can('edit') && ($goods_delivery->approval != 1 || $edit_approval == 'true')){ ?>
                               <a href="javascript:void(0)"class="btn btn-info pull-right mright5 add_goods_delivery" ><?php echo _l('save'); ?></a>
                             <?php } ?>
+                          <?php }elseif (is_admin() || has_permission('warehouse', '', 'edit') || has_permission('warehouse', '', 'create')) { ?>
+                              <a href="javascript:void(0)"class="btn btn-info pull-right mright5 add_goods_delivery" ><?php echo _l('save'); ?></a>
                           <?php } ?>
 
                         </div>
@@ -437,6 +463,7 @@
 
 <?php init_tail(); ?>
 <?php require 'modules/warehouse/assets/js/goods_delivery_js.php';?>
+<?php $this->load->view('warehouse/includes/wh_group_number_preview_js'); ?>
 </body>
 </html>
 

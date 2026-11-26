@@ -23,6 +23,10 @@
 
       <div class="col-md-2" >
         <a href="#" onclick="get_data_inventory_valuation_report(); return false;" class="btn btn-info display-block button-pdf-margin-top" ><?php echo _l('_filter'); ?></a>
+        <div class="btn-group display-block mtop5">
+          <a href="#" onclick="inventory_valuation_report_pdf(''); return false;" class="btn btn-success" style="width:80%;"><i class="fa fa-file-pdf-o"></i> <?php echo _l('wh_inventory_valuation_pdf'); ?></a>
+          <a href="#" onclick="inventory_valuation_report_pdf('I'); return false;" class="btn btn-success" style="width:20%;" data-toggle="tooltip" title="<?php echo _l('view_pdf_in_new_window'); ?>"><i class="fa fa-external-link"></i></a>
+        </div>
       </div>
 
     </div>

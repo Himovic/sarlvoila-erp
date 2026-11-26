@@ -71,7 +71,11 @@
     appValidateForm($("body").find('.commodity_list-add-edit'), {
       'commodity_code': 'required',
       'unit_id': 'required',
-      'rate': 'required',
+      'rate': {
+        required: function() {
+          return !$('.voila-wh-price-fields').hasClass('hide');
+        }
+      },
     },expenseSubmitHandler);
 
     $(".checkbox #filter_all_simple_variation").change(function() {
@@ -528,6 +532,10 @@ warehouse_type_value = warehouse_type;
 
     data.purchase_price = $('input[name="purchase_price"]').val();
     data.rate = $('input[name="rate"]').val();
+    // SARL VOILA : prix de vente BL
+    if ($('#commodity_list-add-edit input[name="rate_bl"]').length > 0) {
+      data.rate_bl = $('#commodity_list-add-edit input[name="rate_bl"]').val();
+    }
 
     data.origin = $('input[name="origin"]').val();
     data.style_id = $('select[name="style_id"]').val();
@@ -796,6 +804,8 @@ warehouse_type_value = warehouse_type;
 
     $('#commodity_list-add-edit input[name="origin"]').val($(invoker).data('origin'));
     $('#commodity_list-add-edit input[name="rate"]').val($(invoker).data('rate'));
+    $('#commodity_list-add-edit input[name="rate_bl"]').val($(invoker).data('rate_bl'));
+    voila_wh_toggle_price_fields($(invoker).data('price_locked') != 1);
     $('#commodity_list-add-edit input[name="type_product"]').val($(invoker).data('type_product'));
     $('#commodity_list-add-edit input[name="guarantee"]').val($(invoker).data('guarantee'));
     $('#commodity_list-add-edit input[name="profif_ratio"]').val($(invoker).data('profif_ratio'));
@@ -1007,6 +1017,7 @@ warehouse_type_value = warehouse_type;
 
     $('.edit-commodity-title').addClass('hide');
     $('.add-commodity-title').removeClass('hide');
+    voila_wh_toggle_price_fields(true);
 
     $('.dropzone-previews').empty();
     $('#images_old_preview').empty();
@@ -1664,6 +1675,33 @@ function add_opening_stock_modal(id) {
   
    // Maybe items ajax search
   init_ajax_search('items','#commodity_filter.ajax-search',undefined,admin_url+'warehouse/wh_commodity_code_search_all');
+
+  // SARL VOILA : prix de vente des produits finis réservés au rôle Commercial
+  var voilaWhCanEditSalePrices = <?php echo json_encode(!function_exists('voila_can_edit_sale_prices') || voila_can_edit_sale_prices()); ?>;
+  var voilaWhFinishedGroups = <?php echo json_encode(function_exists('voila_finished_group_ids') ? voila_finished_group_ids() : []); ?>;
+
+  function voila_wh_toggle_price_fields(editable) {
+    "use strict";
+    if (editable === false) {
+      $('.voila-wh-price-fields').addClass('hide');
+      $('.voila-wh-price-locked').removeClass('hide');
+    } else {
+      $('.voila-wh-price-fields').removeClass('hide');
+      $('.voila-wh-price-locked').addClass('hide');
+    }
+  }
+
+  $('body').on('change', '#commodity_list-add-edit select[name="group_id"]', function() {
+    "use strict";
+    if (voilaWhCanEditSalePrices) {
+      return;
+    }
+    var isEdit = $('#commodity_item_id input[name="id"]').length > 0 || $('#commodity_item_id').children().length > 0;
+    if (isEdit && $('.voila-wh-price-fields').hasClass('hide')) {
+      return;
+    }
+    voila_wh_toggle_price_fields(voilaWhFinishedGroups.indexOf(parseInt($(this).val())) === -1);
+  });
 
   init_ajax_search('items','#item_select_print_barcode.ajax-search',undefined,admin_url+'warehouse/wh_commodity_code_search_all');
 

@@ -84,6 +84,10 @@ class Invoice_items_model extends App_Model
                 $rateCurrencyColumns .= $column . ',';
             }
         }
+        // SARL VOILA : prix de vente BL
+        if (in_array('rate_bl', $columns)) {
+            $rateCurrencyColumns .= 'rate_bl,';
+        }
         $this->db->select($rateCurrencyColumns . '' . db_prefix() . 'items.id as itemid,rate,
             t1.taxrate as taxrate,t1.id as taxid,t1.name as taxname,
             t2.taxrate as taxrate_2,t2.id as taxid_2,t2.name as taxname_2,

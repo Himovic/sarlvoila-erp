@@ -47,6 +47,14 @@ if (isset($commodity_ft)) {
 
 
 
+// SARL VOILA : visibilité des articles par rôle
+if (function_exists('voila_items_group_where_sql')) {
+    $voila_items_where = voila_items_group_where_sql(db_prefix() . 'items.group_id', 'AND ');
+    if ($voila_items_where !== '') {
+        $where[] = $voila_items_where;
+    }
+}
+
 $result = data_tables_init($aColumns, $sIndexColumn, $sTable, $join, $where, [db_prefix() . 'items.id', db_prefix() . 'items.description', db_prefix() . 'items.unit_id', db_prefix() . 'items.commodity_code', db_prefix() . 'items.commodity_barcode', db_prefix() . 'items.commodity_type', db_prefix() . 'items.warehouse_id', db_prefix() . 'items.origin', db_prefix() . 'items.color_id', db_prefix() . 'items.style_id', db_prefix() . 'items.model_id', db_prefix() . 'items.size_id', db_prefix() . 'items.rate', db_prefix() . 'items.tax', db_prefix() . 'items.group_id', db_prefix() . 'items.long_description', db_prefix() . 'items.sku_code', db_prefix() . 'items.sku_name', db_prefix() . 'items.sub_group', db_prefix() . 'items.color', db_prefix() . 'items.guarantee', db_prefix().'items.profif_ratio']);
 
 $output = $result['output'];

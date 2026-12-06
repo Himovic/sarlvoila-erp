@@ -102,6 +102,10 @@ class Invoice_items_model extends App_Model
 
             return $this->db->get()->row();
         }
+        // SARL VOILA : visibilité des articles par rôle
+        if (function_exists('voila_db_where_allowed_item_groups')) {
+            voila_db_where_allowed_item_groups(db_prefix() . 'items.group_id');
+        }
 
         return $this->db->get()->result_array();
     }
@@ -118,6 +122,10 @@ class Invoice_items_model extends App_Model
         ]);
 
         foreach ($groups as $group) {
+            // SARL VOILA : visibilité des articles par rôle
+            if (function_exists('voila_item_group_allowed') && !voila_item_group_allowed($group['id'])) {
+                continue;
+            }
             $this->db->select('*,' . db_prefix() . 'items_groups.name as group_name,' . db_prefix() . 'items.id as id');
             $this->db->where('group_id', $group['id']);
             $this->db->join(db_prefix() . 'items_groups', '' . db_prefix() . 'items_groups.id = ' . db_prefix() . 'items.group_id', 'left');
@@ -261,13 +269,19 @@ class Invoice_items_model extends App_Model
     public function search($q)
     {
         $this->db->select('rate, id, description as name, long_description as subtext');
+        $this->db->group_start();
         $this->db->like('description', $q);
         $this->db->or_like('long_description', $q);
+        $this->db->group_end();
+        // SARL VOILA : visibilité des articles par rôle
+        if (function_exists('voila_db_where_allowed_item_groups')) {
+            voila_db_where_allowed_item_groups('group_id');
+        }
 
         $items = $this->db->get(db_prefix() . 'items')->result_array();
 
         foreach ($items as $key => $item) {
-            $items[$key]['subtext'] = strip_tags(mb_substr($item['subtext'], 0, 200)) . '...';
+            $items[$key]['subtext'] = strip_tags(mb_substr((string) $item['subtext'], 0, 200)) . '...';
             $items[$key]['name']    = '(' . app_format_number($item['rate']) . ') ' . $item['name'];
         }
 

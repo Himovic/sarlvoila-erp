@@ -6,7 +6,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
  * Personnalisations SARL VOILA - fonctions communes
  */
 
-define('VOILA_CUSTOM_SCHEMA_VERSION', '1.0.0');
+define('VOILA_CUSTOM_SCHEMA_VERSION', '1.0.1');
 
 /* ---------------------------------------------------------------------------
  * Schéma de base de données (idempotent)
@@ -63,6 +63,10 @@ function voila_ensure_schema($force = false)
     add_option('voila_bl_auto_create_delivery', 1, 1);
     // groupes "produits finis" (JSON) ; vide = détection automatique (nom contenant "fini")
     add_option('voila_finished_product_groups', '', 1);
+    // visibilité des articles par rôle (JSON roleid => [groupes]) : Commercial = produits finis, Approvisionnement = matière première
+    if (get_option('voila_role_item_groups') === '' && function_exists('voila_default_role_item_groups')) {
+        add_option('voila_role_item_groups', json_encode(voila_default_role_item_groups()), 1);
+    }
 
     update_option('voila_custom_schema_version', VOILA_CUSTOM_SCHEMA_VERSION);
 }

@@ -20,6 +20,16 @@ $sTable       = db_prefix().'goods_receipt';
 $join         = [ ];
 $where = [];
 
+// SARL VOILA : les réceptions de production ont leur propre liste
+$where[] = 'AND ' . db_prefix() . 'goods_receipt.production_flow = 0';
+
+if (function_exists('voila_documents_item_groups_where')) {
+    $role_where = voila_documents_item_groups_where(db_prefix() . 'goods_receipt', db_prefix() . 'goods_receipt_detail', 'goods_receipt_id');
+    if ($role_where != '') {
+        $where[] = $role_where;
+    }
+}
+
 if($this->ci->input->post('day_vouchers')){
     $day_vouchers = to_sql_date($this->ci->input->post('day_vouchers'));
 }

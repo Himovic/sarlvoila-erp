@@ -55,7 +55,16 @@ if (count($custom_fields) > 4) {
     @$this->ci->db->query('SET SQL_BIG_SELECTS=1');
 }
 
-$result  = data_tables_init($aColumns, $sIndexColumn, $sTable, $join, [], $additionalSelect);
+// SARL VOILA : visibilité des articles par rôle
+$where = [];
+if (function_exists('voila_items_group_where_sql')) {
+    $voila_items_where = voila_items_group_where_sql(db_prefix() . 'items.group_id', 'AND ');
+    if ($voila_items_where !== '') {
+        $where[] = $voila_items_where;
+    }
+}
+
+$result  = data_tables_init($aColumns, $sIndexColumn, $sTable, $join, $where, $additionalSelect);
 $output  = $result['output'];
 $rResult = $result['rResult'];
 

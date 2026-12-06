@@ -16,6 +16,7 @@ register_language_files(VOILA_CUSTOM_MODULE_NAME, [VOILA_CUSTOM_MODULE_NAME]);
 
 $CI = &get_instance();
 $CI->load->helper(VOILA_CUSTOM_MODULE_NAME . '/voila_custom');
+$CI->load->helper(VOILA_CUSTOM_MODULE_NAME . '/voila_item_visibility');
 
 hooks()->add_action('admin_init', 'voila_ensure_schema', 1);
 hooks()->add_action('admin_init', 'voila_register_permissions');

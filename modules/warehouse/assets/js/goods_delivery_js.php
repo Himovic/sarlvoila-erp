@@ -120,6 +120,10 @@ function wh_add_item_to_preview(id) {
     $('.main select[name="warehouse_id"]').html(response.warehouses_html);
     $('.main input[name="guarantee_period"]').val(response.guarantee_new);
     $('.selectpicker').selectpicker('refresh');
+    // SARL VOILA : dépôt unique présélectionné => quantité disponible
+    if ($('.main select[name="warehouse_id"]').val()) {
+      $('.main select[name="warehouse_id"]').trigger('change');
+    }
     // if($('select[name="warehouse_id"]').val() != ''){
     //   $('.main select[name="warehouse_id"]').val($('select[name="warehouse_id"]').val());
     //   init_selectpicker();
@@ -499,7 +503,7 @@ function submit_form(save_and_send_request) {
     // Add disabled to submit buttons
     $(this).find('.add_goods_receipt_send').prop('disabled', true);
     $(this).find('.add_goods_receipt').prop('disabled', true);
-    $('#add_goods_delivery').submit();
+    wh_submit_with_pending_check('delivery', '#add_goods_delivery');
   }else{
     if(check_warehouse_status == false){
       alert_float('warning', '<?php echo _l('please_select_a_warehouse') ?>');
@@ -598,4 +602,20 @@ function invoice_change(){
   }
 
   
+
+// SARL VOILA : information si les articles ont déjà des opérations non validées
+function wh_submit_with_pending_check(kind, formSelector) {
+  "use strict";
+  var ids = [];
+  $('.table.has-calculations tbody tr.item').find('input[name$="[commodity_code]"]').each(function () {
+    if ($(this).val()) { ids.push($(this).val()); }
+  });
+  var submit = function () { $(formSelector).submit(); };
+  if (typeof window.whCheckPendingOperations !== 'function') { submit(); return; }
+  window.whCheckPendingOperations({
+    commodity_ids: ids,
+    exclude_kind: kind,
+    exclude_id: $(formSelector).find('input[name="id"]').val() || 0
+  }, submit);
+}
 </script>

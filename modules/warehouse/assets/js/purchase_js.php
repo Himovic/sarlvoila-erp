@@ -471,7 +471,7 @@ function submit_form(save_and_send_request) {
 		// Add disabled to submit buttons
 		$(this).find('.add_goods_receipt_send').prop('disabled', true);
 		$(this).find('.add_goods_receipt').prop('disabled', true);
-		$('#add_goods_receipt').submit();
+		wh_submit_with_pending_check('receipt', '#add_goods_receipt');
 	}else{
 		alert_float('warning', '<?php echo _l('please_select_a_warehouse') ?>');
 	}
@@ -481,4 +481,20 @@ function submit_form(save_and_send_request) {
 
 
 
+
+// SARL VOILA : information si les articles ont déjà des opérations non validées
+function wh_submit_with_pending_check(kind, formSelector) {
+  "use strict";
+  var ids = [];
+  $('.table.has-calculations tbody tr.item').find('input[name$="[commodity_code]"]').each(function () {
+    if ($(this).val()) { ids.push($(this).val()); }
+  });
+  var submit = function () { $(formSelector).submit(); };
+  if (typeof window.whCheckPendingOperations !== 'function') { submit(); return; }
+  window.whCheckPendingOperations({
+    commodity_ids: ids,
+    exclude_kind: kind,
+    exclude_id: $(formSelector).find('input[name="id"]').val() || 0
+  }, submit);
+}
 </script>

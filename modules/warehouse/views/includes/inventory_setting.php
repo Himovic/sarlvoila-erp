@@ -122,6 +122,65 @@
 </div>
 <?php } ?>
 
+<!-- SARL VOILA : mouvements de production, dépôt unique, alerte des opérations non validées -->
+<div class="row mtop20">
+  <div class="col-md-12">
+      <h5 class="no-margin font-bold h5-color"><?php echo _l('wh_prod_settings_title') ?></h5>
+      <hr class="hr-color">
+    </div>
+</div>
+<p class="text-muted"><?php echo _l('wh_prod_settings_help'); ?></p>
+<div class="row">
+  <div class="col-md-3">
+    <div class="form-group">
+      <label for="wh_prod_export_prefix"><?php echo _l('wh_prod_export_prefix'); ?></label>
+      <input type="text" id="wh_prod_export_prefix" name="wh_prod_export_prefix" class="form-control" value="<?php echo html_escape(get_option('wh_prod_export_prefix')); ?>">
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="form-group">
+      <label for="wh_prod_export_next_number"><?php echo _l('wh_prod_export_next'); ?></label>
+      <input type="number" min="1" id="wh_prod_export_next_number" name="wh_prod_export_next_number" class="form-control" value="<?php echo wh_effective_next_number(get_option('wh_prod_export_next_number'), get_option('wh_prod_export_year'), date('Y')); ?>">
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="form-group">
+      <label for="wh_prod_reception_prefix"><?php echo _l('wh_prod_reception_prefix'); ?></label>
+      <input type="text" id="wh_prod_reception_prefix" name="wh_prod_reception_prefix" class="form-control" value="<?php echo html_escape(get_option('wh_prod_reception_prefix')); ?>">
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="form-group">
+      <label for="wh_prod_reception_next_number"><?php echo _l('wh_prod_reception_next'); ?></label>
+      <input type="number" min="1" id="wh_prod_reception_next_number" name="wh_prod_reception_next_number" class="form-control" value="<?php echo wh_effective_next_number(get_option('wh_prod_reception_next_number'), get_option('wh_prod_reception_year'), date('Y')); ?>">
+    </div>
+  </div>
+</div>
+<p class="text-muted"><?php echo _l('wh_group_numbering_example'); ?> : <?php echo html_escape(wh_prod_preview_number(WH_PROD_EXPORT)); ?> · <?php echo html_escape(wh_prod_preview_number(WH_PROD_RECEPTION)); ?></p>
+<div class="row">
+  <div class="col-md-6">
+    <div class="form-group">
+      <label for="wh_prod_department_name"><?php echo _l('wh_prod_department_default'); ?></label>
+      <input type="text" id="wh_prod_department_name" name="wh_prod_department_name" class="form-control" value="<?php echo html_escape(get_option('wh_prod_department_name')); ?>">
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="form-group">
+      <label for="wh_default_warehouse_id"><?php echo _l('wh_default_warehouse'); ?></label>
+      <select name="wh_default_warehouse_id" id="wh_default_warehouse_id" class="selectpicker" data-width="100%">
+        <?php foreach (get_instance()->db->get(db_prefix() . 'warehouse')->result_array() as $wh) { ?>
+          <option value="<?php echo (int) $wh['warehouse_id']; ?>" <?php if ((int) $wh['warehouse_id'] === wh_default_warehouse_id()) { echo 'selected'; } ?>><?php echo html_escape($wh['warehouse_name']); ?></option>
+        <?php } ?>
+      </select>
+    </div>
+  </div>
+</div>
+<input type="hidden" name="wh_pending_operations_warning" value="0">
+<div class="checkbox checkbox-primary">
+  <input type="checkbox" id="wh_pending_operations_warning" name="wh_pending_operations_warning" value="1" <?php if(get_option('wh_pending_operations_warning') == 1){ echo 'checked'; } ?>>
+  <label for="wh_pending_operations_warning"><?php echo _l('wh_pending_warning_enable'); ?></label>
+</div>
+
 <div class="row">
   <div class="col-md-12">
       <h5 class="no-margin font-bold h5-color"><?php echo _l('internal_delivery_note') ?></h5>

@@ -698,7 +698,9 @@ class Purchase_model extends App_Model
      * @return     <array>  The items.
      */
     public function get_items(){
-       return $this->db->query('select id as id, CONCAT(commodity_code," - " ,description) as label from '.db_prefix().'items')->result_array();
+       // SARL VOILA : visibilité des articles par rôle
+       $voila_where = function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql('group_id', ' WHERE ') : '';
+       return $this->db->query('select id as id, CONCAT(commodity_code," - " ,description) as label from '.db_prefix().'items' . $voila_where)->result_array();
     }
 
     /**
@@ -3561,6 +3563,10 @@ class Purchase_model extends App_Model
      */
     public function get_item_by_group($group){
         $this->db->where('group_id',$group);
+        // SARL VOILA : visibilité des articles par rôle
+        if (function_exists('voila_db_where_allowed_item_groups')) {
+            voila_db_where_allowed_item_groups('group_id');
+        }
         return $this->db->get(db_prefix().'items')->result_array();
     }  
 

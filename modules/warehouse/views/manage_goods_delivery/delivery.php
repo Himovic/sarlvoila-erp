@@ -462,6 +462,7 @@
 
 
 <?php init_tail(); ?>
+<?php $this->load->view('warehouse/includes/wh_pending_operations_modal'); ?>
 <?php require 'modules/warehouse/assets/js/goods_delivery_js.php';?>
 <?php $this->load->view('warehouse/includes/wh_group_number_preview_js'); ?>
 </body>

@@ -35,6 +35,18 @@ class Voila_custom extends AdminController
             $groups = isset($data['voila_finished_product_groups']) ? array_map('intval', (array) $data['voila_finished_product_groups']) : [];
             update_option('voila_finished_product_groups', isset($data['voila_finished_auto']) ? '' : json_encode(array_values($groups)));
 
+            // visibilité des articles par rôle
+            $role_groups = [];
+            if (isset($data['voila_role_item_groups']) && is_array($data['voila_role_item_groups'])) {
+                foreach ($data['voila_role_item_groups'] as $roleid => $role_group_ids) {
+                    $role_group_ids = array_values(array_filter(array_map('intval', (array) $role_group_ids)));
+                    if ((int) $roleid > 0 && count($role_group_ids) > 0) {
+                        $role_groups[(int) $roleid] = $role_group_ids;
+                    }
+                }
+            }
+            update_option('voila_role_item_groups', json_encode($role_groups));
+
             set_alert('success', _l('settings_updated'));
             redirect(admin_url('voila_custom/settings'));
         }
@@ -43,6 +55,9 @@ class Voila_custom extends AdminController
         $data['items_groups']    = $this->invoice_items_model->get_groups();
         $data['finished_groups'] = voila_finished_group_ids();
         $data['finished_auto']   = get_option('voila_finished_product_groups') === '';
+        $this->load->model('roles_model');
+        $data['roles']           = $this->roles_model->get();
+        $data['role_groups']     = voila_role_item_groups();
         $data['title']           = _l('voila_settings');
         $this->load->view('settings', $data);
     }

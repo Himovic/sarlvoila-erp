@@ -39,6 +39,14 @@ array_push($where, $where_inventory);
 
 
 
+// SARL VOILA : visibilité des articles par rôle
+if (function_exists('voila_items_group_where_sql')) {
+    $voila_items_where = voila_items_group_where_sql('group_id', 'AND ');
+    if ($voila_items_where !== '') {
+        $where[] = 'AND ' . db_prefix() . 'inventory_manage.commodity_id IN (SELECT id FROM ' . db_prefix() . 'items WHERE 1=1 ' . $voila_items_where . ')';
+    }
+}
+
 $result  = data_tables_init($aColumns, $sIndexColumn, $sTable, $join, $where, ['id','date_manufacture',
     'expiry_date',]);
 

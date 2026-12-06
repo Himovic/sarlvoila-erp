@@ -171,7 +171,7 @@
 							</div>
 
 							<div class="col-md-3 ">
-								<?php $warehouse_id_value = (isset($goods_receipt) ? $goods_receipt->warehouse_id : '');?>
+								<?php $warehouse_id_value = (isset($goods_receipt) ? $goods_receipt->warehouse_id : wh_default_warehouse_id()); // SARL VOILA : dépôt unique ?>
 								<a href="#" class="pull-right display-block input_method"><i class="fa fa-question-circle skucode-tooltip"  data-toggle="tooltip" title="" data-original-title="<?php echo _l('goods_receipt_warehouse_tooltip'); ?>"></i></a>
 								<?php echo render_select('warehouse_id_m',$warehouses,array('warehouse_id','warehouse_name'),'warehouse_name', $warehouse_id_value); ?>
 							</div>
@@ -304,6 +304,7 @@
 
 
 <?php init_tail(); ?>
+<?php $this->load->view('warehouse/includes/wh_pending_operations_modal'); ?>
 <?php require 'modules/warehouse/assets/js/purchase_js.php';?>
 <?php $this->load->view('warehouse/includes/wh_group_number_preview_js'); ?>
 </body>

@@ -1030,7 +1030,7 @@ class Warehouse_model extends App_Model {
 	 * @return array
 	 */
 	public function get_commodity_code_name() {
-		$arr_value = $this->db->query('select * from ' . db_prefix() . 'items where active = 1 AND id not in ( SELECT distinct parent_id from '.db_prefix().'items WHERE parent_id is not null AND parent_id != "0" ) order by id asc')->result_array();
+		$arr_value = $this->db->query('select * from ' . db_prefix() . 'items where active = 1 AND id not in ( SELECT distinct parent_id from '.db_prefix().'items WHERE parent_id is not null AND parent_id != "0" )' . (function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql('group_id') : '') . ' order by id asc')->result_array();
 		
 		return $this->item_to_variation($arr_value);
 
@@ -1041,7 +1041,7 @@ class Warehouse_model extends App_Model {
 	 * @return array
 	 */
 	public function get_items_code_name() {
-		$arr_value = $this->db->query('select * from ' . db_prefix() . 'items where active = 1 AND id not in ( SELECT distinct parent_id from '.db_prefix().'items WHERE parent_id is not null AND parent_id != "0" )  order by id desc')->result_array();
+		$arr_value = $this->db->query('select * from ' . db_prefix() . 'items where active = 1 AND id not in ( SELECT distinct parent_id from '.db_prefix().'items WHERE parent_id is not null AND parent_id != "0" )' . (function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql('group_id') : '') . '  order by id desc')->result_array();
 		return $this->item_to_variation($arr_value);
 		
 	}
@@ -2735,22 +2735,6 @@ class Warehouse_model extends App_Model {
 		$year = date('Y', strtotime($goods_receipt->date_add));
 		$warehouse_lotnumber_bottom_infor_option = get_warehouse_option('goods_delivery_pdf_display_warehouse_lotnumber_bottom_infor');
 
-		$html = '';
-		$html .= '<table class="table">
-		<tbody>
-		<tr>
-		<td rowspan="2" width="50%" class="text-left">'.pdf_logo_url().'</td>
-		<td class="text_right_weight "><h3>' . mb_strtoupper(_l('receiving')) . '</h3></td>
-		</tr>
-
-		<tr>
-		<td class="text_right">#'.$goods_receipt->goods_receipt_code.'</td>
-		</tr>
-		</tbody>
-		</table>
-		<br><br><br>
-		';	
-
 		//organization_info
 		$organization_info = '<div  class="bill_to_color">';
 		$organization_info .= format_organization_info();
@@ -2815,47 +2799,44 @@ class Warehouse_model extends App_Model {
 			$bill_to .= '</div>';
 		}
 
-		//invoice_data_date
-		$invoice_date = '<br /><b>' . _l('invoice_data_date') . ' ' . _d($goods_receipt->date_add) . '</b><br />';
+		// SARL VOILA : en-tête moderne (wh_voila_pdf_helper)
+		$party_html = preg_replace('/^\s*<b>[^<]*<\/b>/', '', $bill_to);
+		$meta = [
+			_l('wh_pdf_date') => _d($goods_receipt->date_add),
+		];
+		if (!empty($goods_receipt->pr_order_id) && function_exists('get_pur_order_name')) {
+			$meta[_l('wh_pdf_purchase_order')] = get_pur_order_name($goods_receipt->pr_order_id);
+		}
+		if (function_exists('wh_default_warehouse_name')) {
+			$meta[_l('wh_pdf_warehouse')] = wh_default_warehouse_name();
+		}
+		if (function_exists('wh_voila_pdf_status_label')) {
+			$meta[_l('wh_pdf_status')] = wh_voila_pdf_status_label($goods_receipt);
+		}
 
-		$html .= '<table class="table">
-		<tbody>
-		<tr>
-		<td rowspan="2" width="50%" class="text-left">'.$organization_info.'</td>
-		<td rowspan="2" width="50%" class="text_right">'.$bill_to.'</td>
-		</tr>
-		</tbody>
-		</table>
-		<br><br>
-		<br><br>
-		';
+		$html = wh_voila_pdf_header([
+			'title'       => _l('wh_pdf_receipt_title'),
+			'number'      => $goods_receipt->goods_receipt_code,
+			'meta'        => $meta,
+			'party_label' => _l('wh_pdf_supplier'),
+			'party_html'  => trim(strip_tags($party_html)) != '' ? $party_html : '-',
+			'color'       => '#15803D',
+		]);
 
-		$html .= '<table class="table">
-		<tbody>
-		<tr>
-		<td rowspan="2" width="50%" class="text-left"></td>
-		<td rowspan="2" width="50%" class="text_right">'.$invoice_date.'</td>
-		</tr>
-		</tbody>
-		</table>
-		<br><br><br>
-		<br><br><br>
-		';
-
-		$html .= '<table class="table">
+		$html .= '<table class="table" width="100%" cellpadding="5" cellspacing="0" border="0">
 		<tbody>
 
 		<tr>
-		<th class="thead-dark-ip">'. _l('_order').'</th>
-		<th class="thead-dark-ip">' . _l('commodity_code') . '</th>
-		<th class="thead-dark-ip">' . _l('warehouse_name') . '</th>
-		<th class="thead-dark-ip">' . _l('unit_name') . '</th>
-		<th class="thead-dark-ip">' . _l('quantity') . '</th>
-		<th class="thead-dark-ip">' . _l('unit_price') . '</th>
-		<th class="thead-dark-ip">' . _l('total_money') . '</th>
-		<th class="thead-dark-ip">' . _l('tax_money') . '</th>
-		<th class="thead-dark-ip">' . _l('lot_number') . '</th>
-		<th class="thead-dark-ip">' . _l('expiry_date') . '</th>
+		<th style="width:5%;' . wh_voila_pdf_th_style() . '">#</th>
+		<th style="width:23%;' . wh_voila_pdf_th_style() . '">' . _l('wh_prod_col_item') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('wh_prod_col_warehouse') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('wh_prod_col_unit') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('quantity') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('unit_price') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('total_money') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('tax_money') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('lot_number') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('expiry_date') . '</th>
 
 		</tr>';
 		foreach ($goods_receipt_detail as $receipt_key => $receipt_value) {
@@ -3728,109 +3709,59 @@ class Warehouse_model extends App_Model {
 
 
 
-		$html = '';
-
-		$html .= '<table class="table">
-		<tbody>
-		<tr>
-		<td rowspan="2" width="50%" class="text-left">'.pdf_logo_url().'</td>
-		<td class="text_right_weight "><h3>' . mb_strtoupper(_l('delivery')) . '</h3></td>
-		</tr>
-
-		<tr>
-		<td class="text_right">#'.$goods_delivery->goods_delivery_code.'</td>
-		</tr>
-		</tbody>
-		</table>
-		<br><br><br>
-		';
-
-	     //organization_info
-		$organization_info = '<div  class="bill_to_color">';
-		$organization_info .= format_organization_info();
-		$organization_info .= '</div>';
-
-		$bill_to ='';
-		$ship_to ='';
-		if(isset($customer_value)){
-			// Bill to
-			$bill_to .= '<b>' . _l('Bill to') . '</b>';
-			$bill_to .= '<div class="bill_to_color">';
-			$bill_to .= format_customer_info($customer_value, 'invoice', 'billing');
-			$bill_to .= '</div>';
-
-			// ship to to
-			$ship_to .= '<br /><b>' . _l('ship_to') . '</b>';
-			$ship_to .= '<div  class="bill_to_color">';
-			$ship_to .= format_customer_info($customer_value, 'invoice', 'shipping');
-			$ship_to .= '</div>';
+		// SARL VOILA : en-tête moderne (wh_voila_pdf_helper)
+		$party_html = '';
+		$ship_html  = '';
+		if (isset($customer_value)) {
+			$party_html = format_customer_info($customer_value, 'invoice', 'billing');
+			$ship_html  = format_customer_info($customer_value, 'invoice', 'shipping');
+		} elseif (!empty($goods_delivery->to_)) {
+			$party_html = '<b>' . html_escape($goods_delivery->to_) . '</b>';
+		}
+		$meta = [
+			_l('wh_pdf_date') => _d($goods_delivery->date_add),
+		];
+		if (is_numeric($goods_delivery->invoice_id) && $goods_delivery->invoice_id != 0) {
+			$meta[_l('wh_pdf_invoice')] = format_invoice_number($goods_delivery->invoice_id);
+		}
+		if (function_exists('wh_default_warehouse_name')) {
+			$meta[_l('wh_pdf_warehouse')] = wh_default_warehouse_name();
+		}
+		if (function_exists('wh_voila_pdf_status_label')) {
+			$meta[_l('wh_pdf_status')] = wh_voila_pdf_status_label($goods_delivery);
 		}
 
-	    //invoice_data_date
-		$invoice_date = '<br /><b>' . _l('invoice_data_date') . ' ' . _d($goods_delivery->date_add) . '</b><br />';
+		$html = wh_voila_pdf_header([
+			'title'       => _l('wh_pdf_delivery_title'),
+			'number'      => $goods_delivery->goods_delivery_code,
+			'meta'        => $meta,
+			'party_label' => _l('wh_pdf_customer'),
+			'party_html'  => $party_html,
+			'extra_label' => _l('wh_pdf_ship_to'),
+			'extra_html'  => trim(strip_tags($ship_html)) != '' ? $ship_html : '',
+		]);
 
-		if(is_numeric($goods_delivery->invoice_id) && $goods_delivery->invoice_id != 0){
-			$invoice_date .= '<b>'._l('invoice_no').': '.format_invoice_number($goods_delivery->invoice_id).'</b>';
-		}
-
-		$html .= '<table class="table">
-		<tbody>
-		<tr>
-		<td rowspan="2" width="50%" class="text-left">'.$organization_info.'</td>
-		<td rowspan="2" width="50%" class="text_right">'.$bill_to.'</td>
-		</tr>
-		</tbody>
-		</table>
-		<br><br>
-		<br><br>
-		';
-
-		$html .= '<table class="table">
-		<tbody>
-		<tr>
-		<td rowspan="2" width="50%" class="text-left"></td>
-		<td rowspan="2" width="50%" class="text_right">'.$ship_to.'</td>
-		</tr>
-		</tbody>
-		</table>
-		<br>
-		';
-		
-		$html .= '<table class="table">
-		<tbody>
-		<tr>
-		<td rowspan="2" width="50%" class="text-left"></td>
-		<td rowspan="2" width="50%" class="text_right">'.$invoice_date.'</td>
-		</tr>
-		</tbody>
-		</table>
-		<br><br><br>
-		<br><br><br>
-		';
-
-
-
-		$html .= '<table class="table">
+		$html .= '<table class="table" width="100%" cellpadding="5" cellspacing="0" border="0">
 		<tbody>
 
 		<tr>
-		<th  class=" thead-dark"><b>#</b></th>
-		<th  class=" thead-dark">' ._l('commodity_name').'</th>';
+		<th style="width:5%;' . wh_voila_pdf_th_style() . '"><b>#</b></th>
+		<th style="' . wh_voila_pdf_th_style() . '">' ._l('wh_prod_col_item').'</th>';
 		if($warehouse_lotnumber_bottom_infor_option == 1){
-			$html .= '<th  class=" thead-dark">' ._l('warehouse_name').'</th>';
+			$html .= '<th style="' . wh_voila_pdf_th_style() . '">' ._l('warehouse_name').'</th>';
 		}
-		$html .= '<th  class=" thead-dark">' . _l('quantity') . '</th>
-		<th  class=" thead-dark">' . _l('delivered') . '</th>';
+		$html .= '<th style="' . wh_voila_pdf_th_style() . '">' . _l('quantity') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('delivered') . '</th>';
 		if(get_warehouse_option('goods_delivery_pdf_display_outstanding') == 1){
-			$html .= '<th  class=" thead-dark">' . _l('outstanding') . '</th>';
+			$html .= '<th style="' . wh_voila_pdf_th_style() . '">' . _l('outstanding') . '</th>';
 		}
-		$html .= '<th  class=" thead-dark">' . _l('unit_price') . '</th>';
+		$html .= '<th style="' . wh_voila_pdf_th_style() . '">' . _l('unit_price') . '</th>';
 		if($warehouse_lotnumber_bottom_infor_option == 1){
-			$html .= '<th  class=" thead-dark">' ._l('lot_number').'</th>';
+			$html .= '<th style="' . wh_voila_pdf_th_style() . '">' ._l('lot_number').'</th>';
 		}
-		$html .= '<th  class=" thead-dark">' . _l('subtotal') . '</th>
-		<th  class=" thead-dark">' . _l('subtotal_after_tax') . '</th>
-		<th  class=" thead-dark">' . _l('total_money') . '</th>
+		$html .= '<th style="' . wh_voila_pdf_th_style() . '">' . _l('subtotal') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('subtotal_after_tax') . '</th>
+		<th style="' . wh_voila_pdf_th_style() . '">' . _l('total_money') . '</th>
 
 		</tr>';
 		$subtotal = 0 ;
@@ -4155,13 +4086,13 @@ class Warehouse_model extends App_Model {
 		if (strlen($where_warehouse_id) > 0) {
 			$commodity_lists = $this->db->query('SELECT commodity_id, ' . db_prefix() . 'items.commodity_code, ' . db_prefix() . 'items.rate, ' . db_prefix() . 'items.description as commodity_name, ' . db_prefix() . 'ware_unit_type.unit_name FROM ' . db_prefix() . 'goods_transaction_detail
 				LEFT JOIN ' . db_prefix() . 'items ON ' . db_prefix() . 'goods_transaction_detail.commodity_id = ' . db_prefix() . 'items.id
-				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id  where 1=1 AND '.$where_warehouse_id  .' AND '.db_prefix().'items.active = 1 group by commodity_id')->result_array();
+				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id  where 1=1 AND '.$where_warehouse_id  .' AND '.db_prefix().'items.active = 1' . (function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql(db_prefix() . 'items.group_id') : '') . ' group by commodity_id')->result_array();
 
 		}else{
 
 			$commodity_lists = $this->db->query('SELECT commodity_id, ' . db_prefix() . 'items.commodity_code, ' . db_prefix() . 'items.rate, ' . db_prefix() . 'items.description as commodity_name, ' . db_prefix() . 'ware_unit_type.unit_name FROM ' . db_prefix() . 'goods_transaction_detail
 				LEFT JOIN ' . db_prefix() . 'items ON ' . db_prefix() . 'goods_transaction_detail.commodity_id = ' . db_prefix() . 'items.id
-				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where '.db_prefix().'items.active = 1 group by commodity_id')->result_array();
+				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where '.db_prefix().'items.active = 1' . (function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql(db_prefix() . 'items.group_id') : '') . ' group by commodity_id')->result_array();
 		}
 		//import_openings
 		//
@@ -4716,13 +4647,13 @@ class Warehouse_model extends App_Model {
 		if (strlen($where_warehouse_id) > 0) {
 			$commodity_lists = $this->db->query('SELECT commodity_id, ' . db_prefix() . 'items.commodity_code, ' . db_prefix() . 'items.rate, ' . db_prefix() . 'items.description as commodity_name, ' . db_prefix() . 'ware_unit_type.unit_name FROM ' . db_prefix() . 'goods_transaction_detail
 				LEFT JOIN ' . db_prefix() . 'items ON ' . db_prefix() . 'goods_transaction_detail.commodity_id = ' . db_prefix() . 'items.id
-				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where 1=1 AND  '.$where_warehouse_id. ' AND '.db_prefix().'items.active = 1 group by commodity_id')->result_array();
+				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where 1=1 AND  '.$where_warehouse_id. ' AND '.db_prefix().'items.active = 1' . (function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql(db_prefix() . 'items.group_id') : '') . ' group by commodity_id')->result_array();
 
 		}else{
 
 			$commodity_lists = $this->db->query('SELECT commodity_id, ' . db_prefix() . 'items.commodity_code, ' . db_prefix() . 'items.rate, ' . db_prefix() . 'items.description as commodity_name, ' . db_prefix() . 'ware_unit_type.unit_name FROM ' . db_prefix() . 'goods_transaction_detail
 				LEFT JOIN ' . db_prefix() . 'items ON ' . db_prefix() . 'goods_transaction_detail.commodity_id = ' . db_prefix() . 'items.id
-				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where '.db_prefix().'items.active = 1 group by commodity_id')->result_array();
+				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where '.db_prefix().'items.active = 1' . (function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql(db_prefix() . 'items.group_id') : '') . ' group by commodity_id')->result_array();
 		}
 
 		//import_openings
@@ -5326,6 +5257,10 @@ class Warehouse_model extends App_Model {
 			$data = voila_filter_item_price_data($data, 0);
 		}
 
+		// SARL VOILA : tous les articles dépendent du dépôt unique
+		if (function_exists('wh_default_warehouse_id') && (!isset($data['warehouse_id']) || $data['warehouse_id'] == '' || (int) $data['warehouse_id'] === 0)) {
+			$data['warehouse_id'] = wh_default_warehouse_id();
+		}
 		$this->db->insert(db_prefix() . 'items', $data);
 		$insert_id = $this->db->insert_id();
 
@@ -5647,6 +5582,10 @@ class Warehouse_model extends App_Model {
 		}
 
 		$this->db->where('id', $id);
+		// SARL VOILA : tous les articles dépendent du dépôt unique
+		if (function_exists('wh_default_warehouse_id') && (!isset($data['warehouse_id']) || $data['warehouse_id'] == '' || (int) $data['warehouse_id'] === 0)) {
+			$data['warehouse_id'] = wh_default_warehouse_id();
+		}
 		$this->db->update(db_prefix() . 'items', $data);
 
 		//update commodity min
@@ -6576,13 +6515,13 @@ class Warehouse_model extends App_Model {
 		if (strlen($data['warehouse_id']) > 0) {
 			$commodity_lists = $this->db->query('SELECT commodity_id, ' . db_prefix() . 'items.commodity_code, ' . db_prefix() . 'items.rate, ' . db_prefix() . 'items.purchase_price, ' . db_prefix() . 'items.description as commodity_name, ' . db_prefix() . 'ware_unit_type.unit_name FROM ' . db_prefix() . 'goods_transaction_detail
 				LEFT JOIN ' . db_prefix() . 'items ON ' . db_prefix() . 'goods_transaction_detail.commodity_id = ' . db_prefix() . 'items.id
-				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where '.$where_warehouse_id. ' AND '.db_prefix().'items.active = 1 group by commodity_id ')->result_array();
+				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where '.$where_warehouse_id. ' AND '.db_prefix().'items.active = 1' . (function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql(db_prefix() . 'items.group_id') : '') . ' group by commodity_id ')->result_array();
 
 		}else{
 
 			$commodity_lists = $this->db->query('SELECT commodity_id, ' . db_prefix() . 'items.commodity_code, ' . db_prefix() . 'items.rate, ' . db_prefix() . 'items.purchase_price, ' . db_prefix() . 'items.description as commodity_name, ' . db_prefix() . 'ware_unit_type.unit_name FROM ' . db_prefix() . 'goods_transaction_detail
 				LEFT JOIN ' . db_prefix() . 'items ON ' . db_prefix() . 'goods_transaction_detail.commodity_id = ' . db_prefix() . 'items.id
-				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where '.db_prefix().'items.active = 1 group by commodity_id')->result_array();
+				LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id where '.db_prefix().'items.active = 1' . (function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql(db_prefix() . 'items.group_id') : '') . ' group by commodity_id')->result_array();
 		}
 
 		//import_openings
@@ -7046,7 +6985,7 @@ class Warehouse_model extends App_Model {
 			LEFT JOIN ' . db_prefix() . 'items ON ' . $gtd . '.commodity_id = ' . db_prefix() . 'items.id
 			LEFT JOIN ' . db_prefix() . 'items_groups ON ' . db_prefix() . 'items.group_id = ' . db_prefix() . 'items_groups.id
 			LEFT JOIN ' . db_prefix() . 'ware_unit_type ON ' . db_prefix() . 'items.unit_id = ' . db_prefix() . 'ware_unit_type.unit_type_id
-			WHERE ' . db_prefix() . 'items.active = 1' . $where_wh . '
+			WHERE ' . db_prefix() . 'items.active = 1' . $where_wh . (function_exists('voila_items_group_where_sql') ? voila_items_group_where_sql(db_prefix() . 'items.group_id') : '') . '
 			GROUP BY ' . $gtd . '.commodity_id
 			ORDER BY ' . db_prefix() . 'items_groups.name ASC, ' . db_prefix() . 'items.commodity_code ASC')->result_array();
 
@@ -14430,6 +14369,10 @@ class Warehouse_model extends App_Model {
 		]);
 
 		foreach ($groups as $group) {
+			// SARL VOILA : visibilité des articles par rôle
+			if (function_exists('voila_item_group_allowed') && !voila_item_group_allowed($group['id'])) {
+				continue;
+			}
 			$this->db->select('*,' . db_prefix() . 'items_groups.name as group_name,' . db_prefix() . 'items.id as id, CONCAT(description, "(", IFNULL(( SELECT sum(inventory_number)  from '.db_prefix().'inventory_manage where '.db_prefix().'items.id = '.db_prefix().'inventory_manage.commodity_id group by commodity_id), 0),")") as description');
 			if(strlen($can_be) > 0){
 				$this->db->where($can_be, $can_be);
@@ -14518,7 +14461,7 @@ class Warehouse_model extends App_Model {
 		$items = $this->db->get(db_prefix() . 'items')->result_array();
 
 		foreach ($items as $key => $item) {
-			$items[$key]['subtext'] = strip_tags(mb_substr($item['subtext'], 0, 200)) . '...';
+			$items[$key]['subtext'] = strip_tags(mb_substr((string) $item['subtext'], 0, 200)) . '...';
 			$items[$key]['name']    = '(' . app_format_number($item['rate']) . ') ' .$item['commodity_code'].'-'. $item['name'];
 		}
 
@@ -14549,13 +14492,17 @@ class Warehouse_model extends App_Model {
 		if(!$search_all){
 			$this->db->where('id not in ( SELECT distinct parent_id from '.db_prefix().'items WHERE parent_id is not null AND parent_id != "0" )');
 		}
+		// SARL VOILA : visibilité des articles par rôle
+		if (function_exists('voila_db_where_allowed_item_groups')) {
+			voila_db_where_allowed_item_groups('group_id');
+		}
 		$this->db->order_by('id', 'desc');
 		$this->db->limit(500);
 
 		$items = $this->db->get(db_prefix() . 'items')->result_array();
 
 		foreach ($items as $key => $item) {
-			$items[$key]['subtext'] = strip_tags(mb_substr($item['subtext'], 0, 200)) . '...';
+			$items[$key]['subtext'] = strip_tags(mb_substr((string) $item['subtext'], 0, 200)) . '...';
 			if($type == 'rate'){
 				$items[$key]['name']    = '(' . app_format_number($item['rate']) . ') ' .$item['commodity_code'].'-'. $item['description_iv'];
 			}else{
@@ -14622,6 +14569,11 @@ class Warehouse_model extends App_Model {
      * @return [type]                    
      */
     public function create_goods_receipt_row_template($warehouse_data = [], $name = '', $commodity_name = '', $warehouse_id = '', $quantities = '', $unit_name = '', $unit_price = '', $taxname = '', $lot_number = '', $date_manufacture = '', $expiry_date = '', $commodity_code = '', $unit_id = '', $tax_rate = '', $tax_money = '', $goods_money = '', $note = '', $item_key = '', $sub_total = '', $tax_name = '', $tax_id = '', $is_edit = false) {
+		// SARL VOILA : dépôt unique proposé par défaut
+		if ($warehouse_id == '' && function_exists('wh_default_warehouse_id')) {
+			$warehouse_id = wh_default_warehouse_id();
+		}
+
 		
 		$this->load->model('invoice_items_model');
 		$row = '';
@@ -15207,6 +15159,11 @@ class Warehouse_model extends App_Model {
      * @return [type]                        
      */
     public function create_goods_delivery_row_template($warehouse_data = [], $name = '', $commodity_name = '', $warehouse_id = '', $available_quantity = '', $quantities = '', $unit_name = '', $unit_price = '', $taxname = '',  $commodity_code = '', $unit_id = '', $tax_rate = '', $total_money = '', $discount = '', $discount_money = '', $total_after_discount = '', $guarantee_period = '', $expiry_date = '', $lot_number = '', $note = '',  $sub_total = '', $tax_name = '', $tax_id = '', $item_key = '',$is_edit = false, $is_purchase_order = false) {
+		// SARL VOILA : dépôt unique proposé par défaut
+		if ($warehouse_id == '' && function_exists('wh_default_warehouse_id')) {
+			$warehouse_id = wh_default_warehouse_id();
+		}
+
 		
 		$this->load->model('invoice_items_model');
 		$row = '';

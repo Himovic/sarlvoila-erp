@@ -9,7 +9,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
  *  - Numérotation des bons de réception / livraison par groupe de produits
  */
 
-define('WH_VOILA_SCHEMA_VERSION', '1.0.3');
+define('WH_VOILA_SCHEMA_VERSION', '1.0.4');
 define('WH_VOILA_DELIVERY_FEATURE', 'warehouse_delivery');
 
 /**
@@ -75,6 +75,11 @@ function wh_voila_ensure_schema($force = false)
     add_option('wh_number_include_year', 1, 1);
     add_option('wh_global_receipt_number_year', '', 1);
     add_option('wh_global_delivery_number_year', '', 1);
+
+    // Mouvements de production, dépôt unique, alerte des opérations non validées
+    if (function_exists('wh_voila_production_schema')) {
+        wh_voila_production_schema();
+    }
 
     update_option('wh_voila_schema_version', WH_VOILA_SCHEMA_VERSION);
 }

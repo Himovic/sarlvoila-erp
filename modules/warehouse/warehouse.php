@@ -163,6 +163,7 @@ function warehouse_module_activation_hook()
     $CI = &get_instance();
     require_once(__DIR__ . '/install.php');
     require_once(__DIR__ . '/helpers/wh_voila_helper.php');
+    require_once(__DIR__ . '/helpers/wh_voila_production_helper.php');
     wh_voila_ensure_schema(true);
 }
 
@@ -175,6 +176,8 @@ register_language_files(WAREHOUSE_MODULE_NAME, [WAREHOUSE_MODULE_NAME]);
 $CI = & get_instance();
 $CI->load->helper(WAREHOUSE_MODULE_NAME . '/warehouse');
 $CI->load->helper(WAREHOUSE_MODULE_NAME . '/wh_voila');
+$CI->load->helper(WAREHOUSE_MODULE_NAME . '/wh_voila_production');
+$CI->load->helper(WAREHOUSE_MODULE_NAME . '/wh_voila_pdf');
 
 // Personnalisations SARL VOILA : schéma, permissions BL (modifier / confirmer / valider)
 hooks()->add_action('admin_init', 'wh_voila_ensure_schema', 1);
@@ -218,6 +221,23 @@ function warehouse_module_init_menu_items()
             'icon'     => 'fa fa-object-ungroup',
             'href'     => admin_url('warehouse/manage_delivery'),
             'position' => 3,
+        ]);
+
+        // SARL VOILA : mouvements internes avec le département production
+        $CI->app_menu->add_sidebar_children_item('warehouse', [
+            'slug'     => 'wa_production_exports',
+            'name'     => _l('wh_prod_exports'),
+            'icon'     => 'fa fa-sign-out',
+            'href'     => admin_url('warehouse/production/exports'),
+            'position' => 3.1,
+        ]);
+
+        $CI->app_menu->add_sidebar_children_item('warehouse', [
+            'slug'     => 'wa_production_receptions',
+            'name'     => _l('wh_prod_receptions'),
+            'icon'     => 'fa fa-sign-in',
+            'href'     => admin_url('warehouse/production/receptions'),
+            'position' => 3.2,
         ]);
 
         $CI->app_menu->add_sidebar_children_item('warehouse', [

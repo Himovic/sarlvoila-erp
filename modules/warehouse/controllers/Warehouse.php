@@ -4968,6 +4968,13 @@ class warehouse extends AdminController {
 			if (isset($data['next_inventory_delivery_mumber'])) {
 				update_option('wh_global_delivery_number_year', date('Y'));
 			}
+			// compteurs des mouvements de production : valables pour l'année en cours
+			foreach (['wh_prod_export', 'wh_prod_reception'] as $prod_counter) {
+				if (isset($data[$prod_counter . '_next_number'])) {
+					$data[$prod_counter . '_next_number'] = max(1, (int) $data[$prod_counter . '_next_number']);
+					update_option($prod_counter . '_year', date('Y'));
+				}
+			}
 			foreach (['wh_delivery_confirm_validate_workflow', 'wh_numbering_by_commodity_group', 'wh_group_number_padding', 'wh_number_include_year'] as $voila_option) {
 				if (isset($data[$voila_option])) {
 					if (update_option($voila_option, (int) $data[$voila_option])) {
@@ -6774,7 +6781,9 @@ if(strlen($data['inventory_filter']) > 0){
 						if(!in_array($warehouse['warehouse_id'], $arr_warehouse_id)){
 							$arr_warehouse_id[] = $warehouse['warehouse_id'];
 							if((float)$warehouse['inventory_number'] > 0){
-								$html .= '<option value="' . $warehouse['warehouse_id'] . '">' . $warehouse['warehouse_name'] . '</option>';
+								// SARL VOILA : dépôt unique présélectionné
+								$selected = (int) $warehouse['warehouse_id'] === wh_default_warehouse_id() ? ' selected' : '';
+								$html .= '<option value="' . $warehouse['warehouse_id'] . '"' . $selected . '>' . $warehouse['warehouse_name'] . '</option>';
 							}
 						}
 					}

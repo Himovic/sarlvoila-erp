@@ -20,6 +20,16 @@ $join         = [ ];
 
 $where = [];
 
+// SARL VOILA : les exportations vers la production ont leur propre liste
+$where[] = 'AND ' . db_prefix() . 'goods_delivery.production_flow = 0';
+
+if (function_exists('voila_documents_item_groups_where')) {
+    $role_where = voila_documents_item_groups_where(db_prefix() . 'goods_delivery', db_prefix() . 'goods_delivery_detail', 'goods_delivery_id');
+    if ($role_where != '') {
+        $where[] = $role_where;
+    }
+}
+
 if($this->ci->input->post('day_vouchers')){
     $day_vouchers = to_sql_date($this->ci->input->post('day_vouchers'));
 }
@@ -35,11 +45,7 @@ if (isset($day_vouchers)) {
 if($this->ci->input->post('invoice_id')){
     $invoice_id = $this->ci->input->post('invoice_id');
 
-    $where_invoice_id = '';
-
-    $where_invoice_id .= ' where invoice_id = "'.$invoice_id. '"';
-
-    array_push($where, $where_invoice_id);
+    array_push($where, 'AND invoice_id = ' . $this->ci->db->escape($invoice_id));
 
 
 }

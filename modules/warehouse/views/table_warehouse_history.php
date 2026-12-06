@@ -141,6 +141,14 @@ if($this->ci->input->post('validity_start_date')){
 
 
 
+// SARL VOILA : visibilité des articles par rôle
+if (function_exists('voila_items_group_where_sql')) {
+    $voila_items_where = voila_items_group_where_sql('group_id', 'AND ');
+    if ($voila_items_where !== '') {
+        $where[] = 'AND ' . db_prefix() . 'goods_transaction_detail.commodity_id IN (SELECT id FROM ' . db_prefix() . 'items WHERE 1=1 ' . $voila_items_where . ')';
+    }
+}
+
 $result  = data_tables_init($aColumns, $sIndexColumn, $sTable, $join, $where, [db_prefix().'goods_transaction_detail.id',db_prefix().'goods_transaction_detail.old_quantity',db_prefix().'goods_transaction_detail.from_stock_name',db_prefix().'goods_transaction_detail.to_stock_name',db_prefix().'goods_receipt.date_add as 1_date_add',db_prefix().'goods_delivery.date_add as 2_date_add',db_prefix().'internal_delivery_note.date_add as 4_date_add',db_prefix().'wh_loss_adjustment.date_create as 3_date_add', db_prefix().'goods_transaction_detail.date_add as opening_stock_date_add']);
 
 
@@ -157,9 +165,12 @@ $rResult = $result['rResult'];
 
     if($aRow[db_prefix().'goods_transaction_detail.status'] == 1){
 
-         $value = get_goods_receipt_code($aRow['goods_receipt_id']) != null ? get_goods_receipt_code($aRow['goods_receipt_id'])->goods_receipt_code : '';
+         $receipt_doc = get_goods_receipt_code($aRow['goods_receipt_id']);
+         $value = $receipt_doc != null ? $receipt_doc->goods_receipt_code : '';
 
-         if($value != ''){
+         if($value != '' && !empty($receipt_doc->production_flow)){
+            $row[] = '<a href="' . wh_document_link('receipt', $aRow['goods_receipt_id'], 1) . '" >'. $value.'</a>';
+         }elseif($value != ''){
             $row[] = '<a href="' . admin_url('warehouse/manage_purchase/' . $aRow['goods_receipt_id']) . '" >'. $value.'</a>';
          }else{
             $row[] = '';
@@ -169,9 +180,12 @@ $rResult = $result['rResult'];
 
     }elseif($aRow[db_prefix().'goods_transaction_detail.status'] == 2){
 
-         $value = get_goods_delivery_code($aRow['goods_receipt_id']) != null ? get_goods_delivery_code($aRow['goods_receipt_id'])->goods_delivery_code : '';
+         $delivery_doc = get_goods_delivery_code($aRow['goods_receipt_id']);
+         $value = $delivery_doc != null ? $delivery_doc->goods_delivery_code : '';
 
-         if($value != ''){
+         if($value != '' && !empty($delivery_doc->production_flow)){
+            $row[] = '<a href="' . wh_document_link('delivery', $aRow['goods_receipt_id'], 1) . '" >'. $value.'</a>';
+         }elseif($value != ''){
             $row[] = '<a href="' . admin_url('warehouse/manage_delivery/' . $aRow['goods_receipt_id']) . '" >'. $value.'</a>';
          }else{
             $row[] = '';

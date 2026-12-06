@@ -518,7 +518,7 @@
                             <!--  add warehouse for item-->
                             <div class="row">
                               <div class="col-md-12">
-                                  <?php echo render_select('warehouse_id',$warehouses,array('warehouse_id',array('warehouse_code','warehouse_name')),'warehouse_name'); ?>
+                                  <?php echo render_select('warehouse_id',$warehouses,array('warehouse_id',array('warehouse_code','warehouse_name')),'warehouse_name', wh_default_warehouse_id()); ?>
                               </div>
                             </div>
 

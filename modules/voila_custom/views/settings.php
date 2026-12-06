@@ -41,6 +41,34 @@
               </select>
             </div>
             <p class="text-muted"><?php echo _l('voila_settings_roles_help'); ?></p>
+
+            <h4 class="bold mtop30"><?php echo _l('voila_settings_item_visibility'); ?></h4>
+            <hr />
+            <p><?php echo _l('voila_settings_item_visibility_help'); ?></p>
+            <div class="table-responsive">
+              <table class="table table-bordered">
+                <thead>
+                  <tr>
+                    <th style="width:35%"><?php echo _l('voila_settings_role'); ?></th>
+                    <th><?php echo _l('voila_settings_visible_groups'); ?></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <?php foreach ($roles as $role) { $rid = (int) $role['roleid']; ?>
+                    <tr>
+                      <td class="bold"><?php echo html_escape($role['name']); ?></td>
+                      <td>
+                        <select name="voila_role_item_groups[<?php echo $rid; ?>][]" class="selectpicker" multiple data-width="100%" data-none-selected-text="<?php echo _l('voila_settings_all_items'); ?>">
+                          <?php foreach ($items_groups as $group) { ?>
+                            <option value="<?php echo $group['id']; ?>" <?php if (isset($role_groups[$rid]) && in_array((int) $group['id'], $role_groups[$rid], true)) { echo 'selected'; } ?>><?php echo html_escape($group['name']); ?></option>
+                          <?php } ?>
+                        </select>
+                      </td>
+                    </tr>
+                  <?php } ?>
+                </tbody>
+              </table>
+            </div>
           </div>
           <div class="panel-footer text-right">
             <button type="submit" class="btn btn-primary"><?php echo _l('submit'); ?></button>
